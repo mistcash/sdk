@@ -278,18 +278,30 @@ export class MistClient {
   }
 
   /**
-   * Re-read every local screened note: approved ones (their note is in a
-   * tx tree) become spendable, rejected ones are marked so, and pending ones
-   * that left the queue without entering a tree were reclaimed.
+   * Re-read every local screened note: approved ones become spendable,
+   * rejected ones are marked so, and pending ones that left the queue
+   * without being approved were reclaimed. With `ChainAdapter.getEvents`, a
+   * note is approved when the Chamber emitted `DepositApproved` for its
+   * deposit id; without it, when its note hash is in a tx tree, which a
+   * twin deposit's identical hash can also satisfy.
    */
   async refreshScreening(notes: Note[] = this.notes): Promise<Note[]> {
     const open = notes.filter((x) => x.depositId && (x.screening === 'pending' || x.screening === 'rejected'));
+    let approvals: Promise<Set<string>> | undefined;
+    const approved = async (note: Note): Promise<boolean> => {
+      const { getEvents } = this.chain;
+      if (getEvents) {
+        approvals ??= getEvents(this.book.chamber, 'DepositApproved', 0n).then((events) => new Set(events.map((e) => String(e.args['depositId']))));
+        if (!(await approvals).has(note.depositId!)) return false;
+      }
+      return this.locate(note);
+    };
     await Promise.all(
       open.map(async (note) => {
         const { status } = await this.pendingDeposit(note.depositId!);
         if (status !== 'none') note.screening = status;
         // Rejection is final: a rejected deposit leaves the queue only by reclaim.
-        else if (note.screening !== 'rejected' && (await this.locate(note))) delete note.screening;
+        else if (note.screening !== 'rejected' && (await approved(note))) delete note.screening;
         else note.screening = 'reclaimed';
       }),
     );
