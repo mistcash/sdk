@@ -143,6 +143,29 @@ describe('deposit screening', () => {
     expect(c.unspent(BOOK.reserve, 'alice')).toEqual([]);
   });
 
+  it('reads a pending deposit that left the queue by its DepositApproved event, not by a twin note in the tree', async () => {
+    // Two deposits can carry one note hash. While the twin's note sits in a
+    // tx tree, a deposit reclaimed straight from pending must not look
+    // approved: only a DepositApproved event for its own id says that.
+    const env = screenedChain({ queue: { '7': 1 } });
+    const approvals: Array<{ args: Record<string, unknown> }> = [];
+    const c = client({ ...env.chain, getEvents: async (_a, name) => (name === 'DepositApproved' ? approvals : []) });
+    const note = await c.deposit({ reserve: BOOK.reserve, id: 'alice', amount: 100n, blinding: '9' });
+
+    env.queue['7'] = 0;
+    env.tree.push(NOTE);
+    await c.refreshScreening();
+    expect(note.screening).toBe('reclaimed');
+    expect(c.unspent(BOOK.reserve, 'alice')).toEqual([]);
+
+    note.screening = 'pending';
+    approvals.push({ args: { depositId: 99n } }, { args: { depositId: 7n } });
+    await c.refreshScreening();
+    expect(note.screening).toBeUndefined();
+    expect(note.txIndex).toBe(0);
+    expect(c.unspent(BOOK.reserve, 'alice')).toEqual([note]);
+  });
+
   it('reclaims a deposit', async () => {
     const env = screenedChain();
     const c = client(env.chain);
@@ -155,8 +178,8 @@ describe('deposit screening', () => {
   });
 
   it('sets a reserve screener on the reserve, which pushes it to the Chamber', async () => {
-    // Chamber.setReserveScreener now accepts only a registered Reserve; a
-    // SCREENING holder calls Reserve.setScreener instead.
+    // Chamber.setReserveScreener accepts only a registered Reserve; a
+    // SCREENING holder calls Reserve.setScreener.
     const env = screenedChain();
     await client(env.chain).setReserveScreener(BOOK.reserve, SCREENER);
     expect(env.sent[0].to).toBe(BOOK.reserve);
