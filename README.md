@@ -2,8 +2,6 @@
 
 Modular TypeScript SDK for MIST private payments on EVM.
 
-Extracted from `core-deploy/playground` (`chain.js`, `pq.js`, `app.js` flows).
-
 ## Install
 
 ```bash
@@ -14,8 +12,7 @@ npm install @mistcash/sdk@beta viem
 legacy SDK with a different API.
 
 Contributors: the prover wasm is committed under `wasm/`, so a fresh clone
-runs as-is (`npm ci && npm test`). After a circuit change, resync it from
-core-deploy with `npm run sync:wasm` (see [Circuit sync](#circuit-sync)).
+runs as-is (`npm ci && npm test`).
 
 ## Quick start (Node)
 
@@ -51,9 +48,7 @@ const chain: ChainAdapter = {
     publicClient.getLogs({ address, event: abi.find((i) => i.type === 'event' && i.name === eventName) as never, fromBlock }),
 };
 
-// Addresses from the deployment (core-deploy/dist/deployments/<chainId>.json).
-// On a local core-deploy (`scripts/deploy.sh deploy`) the deployer is the
-// fixture reserve's admin, the registrar holds USERS and the token is listed.
+// Deployment addresses for your target chain.
 const book: AddressBook = { chamber: '0x...', registrar: '0x...', reserve: '0x...', token: '0x...', verifier: '0x...' };
 
 const prover = await loadProver(); // reads wasm/mist.wasm from disk in Node
@@ -94,10 +89,7 @@ await client.deposit({ reserve: book.reserve, id: 'me (MIST)', amount, blinding:
 await client.spend({ id: 'me (MIST)', amount: 0n, withdraw: amount, withdrawTo: 'me', reserve: book.reserve });
 ```
 
-At core `fa7b92d` Chamber's runtime code is over EIP-170's 24,576 bytes, so
-only a devnet takes it: run anvil with `--disable-code-size-limit` (core-deploy's
-`deploy.sh` does). `Deploy.s.sol` deploys dev fixtures only on chain 31337 or
-Sepolia.
+For local Anvil testing, `Deploy.s.sol` in `mistcash/core` deploys dev fixtures on chain `31337` or Sepolia.
 
 ## Loading `mist.wasm`
 
@@ -442,33 +434,25 @@ while proving: spend again." when the Chamber would reject it.
 The prover's `SpendNote.Amount` is `uint64`. At 18 decimals, a single note
 is capped at ~18.4 tokens. Larger amounts require splitting across notes.
 
-### Circuit sync
+### Circuit & ABI parity
 
-The SDK mirrors types, ABIs, and hash rules from `core`/`core-deploy`. After a
-circuit or contract change, one command vendors the new proving key and runs
-the real-wasm tests against it:
+The prover WASM (`wasm/mist.wasm`, `wasm/mist-webgpu.wasm`), `circuit.json`
+checksums, and contract ABIs (`src/abis.generated.ts`) are committed in this
+repository and verified by `node scripts/prepack.mjs && npm run verify`.
 
-```sh
-MIST_CORE_DEPLOY=/path/to/core-deploy npm run sync:wasm && npm test
-```
-
-It copies `mist.wasm` and `wasm_exec.js`, writes `circuit.json` (sha256, size,
-Go version, and the `core` submodule commit the key was built from), and
-`prepack` refuses to pack a wasm whose checksum or circuit commit does not
-match. The contract ABIs are generated from `core` and checked against it, along
-with the order of `PUBLIC_INPUTS`:
+When working alongside a local `mistcash/core` checkout, check or regenerate
+the ABIs and `PUBLIC_INPUTS` alignment against `core`:
 
 ```sh
-MIST_CORE=/path/to/core npm run abis:check   # exit 1 with a diff on drift
+MIST_CORE=/path/to/core npm run abis:check   # exit 1 with diff on drift
 MIST_CORE=/path/to/core npm run abis         # regenerate src/abis.generated.ts
 ```
 
-See [CIRCUIT_SYNC.md](./CIRCUIT_SYNC.md) for the full mirrored surface.
-
 ## Releasing
 
-CI runs `npm run verify`, real-wasm tests included, on every PR. Pushing a
-`vX.Y.Z` tag publishes to npm from CI. See [RELEASING.md](./RELEASING.md).
+CI runs `node scripts/prepack.mjs` and `npm run verify` on Node 20 and 22 for
+every PR and push to `main`. Tagged releases (`vX.Y.Z`) publish to npm with
+provenance via [`.github/workflows/release.yml`](./.github/workflows/release.yml).
 
 ## Architecture
 
