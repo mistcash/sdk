@@ -450,7 +450,7 @@ MIST_CORE=/path/to/core npm run abis         # regenerate src/abis.generated.ts
 
 ## Releasing
 
-CI runs `node scripts/prepack.mjs` and `npm run verify` on Node 20 and 22 for
+CI runs `node scripts/prepack.mjs` and `npm run verify` on Node 22, 24 and 26 for
 every PR and push to `main`. Tagged releases (`vX.Y.Z`) publish to npm with
 provenance via [`.github/workflows/release.yml`](./.github/workflows/release.yml).
 

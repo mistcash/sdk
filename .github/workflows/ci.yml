@@ -20,9 +20,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # package.json engines is ^20.19 || >=22.12. The whole job takes about
-        # a minute, so covering both supported majors costs next to nothing.
-        node: [20, 22]
+        # package.json engines is >=22.12. The whole job takes about a minute,
+        # so covering every supported LTS major costs next to nothing.
+        node: [22, 24, 26]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
