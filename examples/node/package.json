@@ -1,0 +1,22 @@
+{
+  "name": "mist-example-node",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "shield": "tsx --env-file=.env shield.ts",
+    "payouts": "tsx --env-file=.env payouts.ts",
+    "reserve-service": "tsx --env-file=.env reserve-service.ts",
+    "screener": "tsx --env-file=.env screener.ts",
+    "auditor": "tsx --env-file=.env auditor.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mistcash/sdk": "file:../..",
+    "viem": "^2.57.11"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.8.3"
+  }
+}
