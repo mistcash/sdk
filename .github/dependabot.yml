@@ -7,6 +7,15 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # @types/node tracks the oldest Node in package.json engines (22), so
+      # newer majors cannot type APIs that Node 22 lacks.
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
+      # tsup's dts build needs the TypeScript JS compiler API, which
+      # TypeScript 7 does not ship.
+      - dependency-name: typescript
+        versions: ['>=7']
     open-pull-requests-limit: 5
 
   - package-ecosystem: github-actions
