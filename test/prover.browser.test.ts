@@ -16,6 +16,13 @@ type Loader = (source?: unknown) => Promise<{ hash2: (a: string, b: string) => s
 
 let restoreGo: (() => void) | undefined;
 
+// The test runner's module lexer can lazily initialise inside any test by
+// instantiating a compiled `WebAssembly.Module`. The loader only instantiates
+// from bytes, so those are the calls that count.
+const { Module } = WebAssembly;
+const loaderCalls = (spy: { mock: { calls: unknown[][] } }) =>
+  spy.mock.calls.filter(([source]) => !(source instanceof Module));
+
 const wasmResponse = (contentType: string) =>
   new Response(new Uint8Array(MINIMAL_WASM), { headers: { 'Content-Type': contentType } });
 
@@ -45,7 +52,7 @@ describe('browser loadProver', () => {
     const instantiate = vi.spyOn(WebAssembly, 'instantiate');
 
     await expect(load(new Uint8Array(MINIMAL_WASM))).resolves.toBeDefined();
-    expect(instantiate).toHaveBeenCalled();
+    expect(loaderCalls(instantiate)).toHaveLength(1);
   });
 
   it('instantiates from an ArrayBuffer', async () => {
@@ -64,7 +71,7 @@ describe('browser loadProver', () => {
     await load('/mist.wasm');
 
     expect(streaming).toHaveBeenCalledTimes(1);
-    expect(plain).not.toHaveBeenCalled();
+    expect(loaderCalls(plain)).toHaveLength(0);
   });
 
   it('falls back to a buffered instantiate on the wrong content type', async () => {
@@ -76,12 +83,11 @@ describe('browser loadProver', () => {
     await load('/mist.wasm');
 
     expect(streaming).not.toHaveBeenCalled();
-    expect(plain).toHaveBeenCalledTimes(1);
+    expect(loaderCalls(plain)).toHaveLength(1);
   });
 
   it('falls back when the runtime has no instantiateStreaming', async () => {
     const load = await freshLoader();
-    const { Module } = WebAssembly;
     const plain = vi.spyOn(WebAssembly, 'instantiate');
     // The guard is `typeof WebAssembly.instantiateStreaming === 'function'`,
     // so removing it must take the buffered path.
@@ -90,11 +96,7 @@ describe('browser loadProver', () => {
     vi.stubGlobal('fetch', vi.fn(async () => wasmResponse('application/wasm')));
     await load('/mist.wasm');
 
-    // The loader instantiates from bytes. The test runner's own module lexer
-    // can lazily initialise inside this window by instantiating a compiled
-    // Module, so only byte-source calls are the loader's.
-    const fromBytes = plain.mock.calls.filter(([source]) => !(source instanceof Module));
-    expect(fromBytes).toHaveLength(1);
+    expect(loaderCalls(plain)).toHaveLength(1);
   });
 
   it('accepts a Response directly, without going through fetch', async () => {
