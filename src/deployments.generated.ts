@@ -4,14 +4,25 @@
 /** Published address books, by chain id (`mistcash/core` deployments/<chainId>.json). */
 export const DEPLOYMENTS = {
   296: {
-    "chamber": "0x93e35F1904Ae0E5973abFc0b5E50Df376Cb9b7BB",
-    "verifier": "0xddE621F5C2E42b3881101286e38e4C71ba800DE7",
-    "registrar": "0x448E43497E1dD26bE0Db5f563A0c9da5EE0D22Fb",
-    "reserve": "0xc369196FCa41D67C00E5c2a96c6Eb3Ec362e7318",
-    "token": "0x5C06D910280738546B7ae2ADD4Cb0E990dbEc7eB",
+    "chamber": "0xf7F1E3A10D65163bFf50D19927Cc124370f30016",
+    "verifier": "0xfA5b4B09D2BB2c8106fb2DA219d777994dEB8C6E",
+    "registrar": "0xE8015fB38C26239710476F956Dc360D38F5dD2a6",
+    "reserve": "0xDA1f90B189268AB8a4a8d61f854fA3B76cd4523C",
+    "token": "0x1Fb6252786db6b3952834FCbA85146c5f3A96FC8",
     "libraries": {
-      "Poseidon2": "0xa0eA363bCd13C57CcEA5B2A7154c529dFdB644e5",
-      "ReserveDeployer": "0x1B5d004235897b05b721E644f60Ddb903e9B9E9F"
+      "Poseidon2": "0xEEcDda6fF147994e89c64aB530eDD9cf3C25F4BE",
+      "ReserveDeployer": "0x7d890FA57D95536F49b6Bd1086A2C2E1304Ed656"
+    }
+  },
+  14853: {
+    "chamber": "0x72ADF92B96423DcecC9276c8589A47b660641A5A",
+    "verifier": "0x02D81e10916f12bDccDB3c0F3aB4185aE3f9D83b",
+    "registrar": "0x268dde7946489f38b2ff54C9523C7c91977407e2",
+    "reserve": "0x3858a6E2446d97577A1Dd4B9540Ab80E87149c40",
+    "token": "0x2F43B84f41c7A2cD209d18965Df8d2ce052895E4",
+    "libraries": {
+      "Poseidon2": "0xEEcDda6fF147994e89c64aB530eDD9cf3C25F4BE",
+      "ReserveDeployer": "0x7d890FA57D95536F49b6Bd1086A2C2E1304Ed656"
     }
   },
 } as const;

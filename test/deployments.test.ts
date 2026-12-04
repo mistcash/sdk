@@ -12,7 +12,11 @@ const LIBRARIES = ['Poseidon2', 'ReserveDeployer'] as const;
 
 describe('deployments', () => {
   it('publishes Hedera Testnet', () => {
-    expect(getDeployment(296)?.chamber).toBe('0x93e35F1904Ae0E5973abFc0b5E50Df376Cb9b7BB');
+    expect(getDeployment(296)?.chamber).toBe('0xf7F1E3A10D65163bFf50D19927Cc124370f30016');
+  });
+
+  it('publishes Humanode Testnet 5', () => {
+    expect(getDeployment(14853)?.chamber).toBe('0x72ADF92B96423DcecC9276c8589A47b660641A5A');
   });
 
   it('returns undefined for a chain without a deployment', () => {
