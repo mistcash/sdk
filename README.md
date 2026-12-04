@@ -91,6 +91,15 @@ await client.spend({ id: 'me (MIST)', amount: 0n, withdraw: amount, withdrawTo: 
 
 For local Anvil testing, `Deploy.s.sol` in `mistcash/core` deploys dev fixtures on chain `31337` or Sepolia.
 
+## Examples
+
+[`examples/`](./examples) holds runnable apps for common use cases:
+
+- [`node/`](./examples/node): shield and unshield, custodial payouts, a
+  reserve's join service, a deposit screener, an auditor
+- [`vite-react/`](./examples/vite-react): a browser wallet app with proving in a Web Worker
+- [`nextjs/`](./examples/nextjs): the same app on Next.js, with the join service as Route Handlers
+
 ## Loading `mist.wasm`
 
 `mist.wasm` (~20 MB) is the prover with its proving key embedded. `loadProver()` takes it from four
