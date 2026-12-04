@@ -81,6 +81,7 @@ describe('browser loadProver', () => {
 
   it('falls back when the runtime has no instantiateStreaming', async () => {
     const load = await freshLoader();
+    const { Module } = WebAssembly;
     const plain = vi.spyOn(WebAssembly, 'instantiate');
     // The guard is `typeof WebAssembly.instantiateStreaming === 'function'`,
     // so removing it must take the buffered path.
@@ -89,7 +90,11 @@ describe('browser loadProver', () => {
     vi.stubGlobal('fetch', vi.fn(async () => wasmResponse('application/wasm')));
     await load('/mist.wasm');
 
-    expect(plain).toHaveBeenCalledTimes(1);
+    // The loader instantiates from bytes. The test runner's own module lexer
+    // can lazily initialise inside this window by instantiating a compiled
+    // Module, so only byte-source calls are the loader's.
+    const fromBytes = plain.mock.calls.filter(([source]) => !(source instanceof Module));
+    expect(fromBytes).toHaveLength(1);
   });
 
   it('accepts a Response directly, without going through fetch', async () => {

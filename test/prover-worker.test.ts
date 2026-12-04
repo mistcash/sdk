@@ -253,7 +253,6 @@ describe('worker round trip', () => {
 
     // `err.message ?? String(err)` would reject with '' here, which is a blank
     // rejection the caller cannot act on.
-    await expect(prover.hash2('1', '2')).rejects.not.toThrow('');
     await prover.hash2('1', '2').then(
       () => expect.unreachable('should have rejected'),
       (err: Error) => expect(err.message).not.toBe(''),
