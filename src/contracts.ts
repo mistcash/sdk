@@ -8,6 +8,7 @@
 import { keccak256, toHex } from 'viem';
 import type { Hex } from './types.js';
 import { abisHumanReadable, coreAbiHumanReadable, screeningAbiHumanReadable } from './abis.generated.js';
+import { DEPLOYMENTS } from './deployments.generated.js';
 
 /**
  * Deposit screening (core#157): a reserve's screener approves queued
@@ -49,6 +50,22 @@ export interface AddressBook {
   reserve: Hex;
   token: Hex;
   verifier: Hex;
+}
+
+/** A published deployment: its address book plus the linked libraries. */
+export interface Deployment extends AddressBook {
+  libraries: { Poseidon2: Hex; ReserveDeployer: Hex };
+}
+
+/**
+ * Published deployments by chain id, generated from `mistcash/core`
+ * deployments/<chainId>.json by `npm run deployments`.
+ */
+export { DEPLOYMENTS };
+
+/** The published deployment on `chainId`, or undefined. */
+export function getDeployment(chainId: number): Deployment | undefined {
+  return (DEPLOYMENTS as Readonly<Record<number, Deployment>>)[chainId];
 }
 
 /** The 14 public inputs of `handleZkp`, in order (`explorer.js` PUBLIC_INPUTS). */

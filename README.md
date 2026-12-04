@@ -48,7 +48,9 @@ const chain: ChainAdapter = {
     publicClient.getLogs({ address, event: abi.find((i) => i.type === 'event' && i.name === eventName) as never, fromBlock }),
 };
 
-// Deployment addresses for your target chain.
+// Deployment addresses for your target chain. Published networks ship in the
+// package: `getDeployment(296)` is Hedera Testnet,
+// `getDeployment(14853)` Humanode Testnet 5 (all of them: `DEPLOYMENTS`).
 const book: AddressBook = { chamber: '0x...', registrar: '0x...', reserve: '0x...', token: '0x...', verifier: '0x...' };
 
 const prover = await loadProver(); // reads wasm/mist.wasm from disk in Node

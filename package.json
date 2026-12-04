@@ -51,6 +51,8 @@
     "sync:wasm": "node scripts/sync-wasm.mjs",
     "abis": "node scripts/sync-abis.mjs",
     "abis:check": "node scripts/sync-abis.mjs --check",
+    "deployments": "node scripts/sync-deployments.mjs",
+    "deployments:check": "node scripts/sync-deployments.mjs --check",
     "dev": "tsup --watch",
     "prepack": "node scripts/prepack.mjs",
     "test": "vitest run",
