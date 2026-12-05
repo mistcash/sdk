@@ -18,7 +18,7 @@ const DIR = join(CORE, 'deployments');
 const OUT = join(ROOT, 'src/deployments.generated.ts');
 const CHECK = process.argv.includes('--check');
 
-const CONTRACTS = ['chamber', 'verifier', 'registrar', 'reserve', 'token'];
+const CONTRACTS = ['chamber', 'verifier', 'registrar', 'reserve', 'token', 'defaultReserve', 'feeVault', 'usdc', 'usdt', 'weth'];
 const LIBRARIES = ['Poseidon2', 'ReserveDeployer'];
 
 /** One book, checksummed, in a fixed key order; a missing field fails generation. */
