@@ -4,25 +4,25 @@
 /** Published address books, by chain id (`mistcash/core` deployments/<chainId>.json). */
 export const DEPLOYMENTS = {
   296: {
-    "chamber": "0xf7F1E3A10D65163bFf50D19927Cc124370f30016",
-    "verifier": "0xfA5b4B09D2BB2c8106fb2DA219d777994dEB8C6E",
-    "registrar": "0xE8015fB38C26239710476F956Dc360D38F5dD2a6",
-    "reserve": "0xDA1f90B189268AB8a4a8d61f854fA3B76cd4523C",
-    "token": "0x1Fb6252786db6b3952834FCbA85146c5f3A96FC8",
+    "chamber": "0x8b27AdA485d275168FF07ef6c066ACB0184f3e88",
+    "verifier": "0x22a391c0A2CAd29C950E3A967B8499EE2450dDDB",
+    "registrar": "0xa27E677CB6409ABC4C5D8dbcD935fb2cE5299c64",
+    "reserve": "0x50B5C5B67B53DE0A0F756E7a63dB75a02d88DdbB",
+    "token": "0xEdD1304059D14e66E1F104F911d3938048c2c07d",
     "libraries": {
-      "Poseidon2": "0xEEcDda6fF147994e89c64aB530eDD9cf3C25F4BE",
-      "ReserveDeployer": "0x7d890FA57D95536F49b6Bd1086A2C2E1304Ed656"
+      "Poseidon2": "0xbaA956c82A89811bf0bb7607CCa917486FE892BC",
+      "ReserveDeployer": "0x7AC177C5FFC2427C428B784043a50426e6a7A62b"
     }
   },
   14853: {
-    "chamber": "0x72ADF92B96423DcecC9276c8589A47b660641A5A",
-    "verifier": "0x02D81e10916f12bDccDB3c0F3aB4185aE3f9D83b",
-    "registrar": "0x268dde7946489f38b2ff54C9523C7c91977407e2",
-    "reserve": "0x3858a6E2446d97577A1Dd4B9540Ab80E87149c40",
-    "token": "0x2F43B84f41c7A2cD209d18965Df8d2ce052895E4",
+    "chamber": "0xBD9be532564899d2dBAA8530E7A29b5C4a5B4Ef4",
+    "verifier": "0xbC7a74984259f78FCf18DABa0C3647cD489B15A8",
+    "registrar": "0x79e5C4D8e6Fa4B031D338F140F55F974239c13ce",
+    "reserve": "0x4af6c2e69E659A2486dd91f0EDea18ba8f17EfC4",
+    "token": "0xdD235EC3e1f722D2F1E656b838974964102B3E13",
     "libraries": {
-      "Poseidon2": "0xEEcDda6fF147994e89c64aB530eDD9cf3C25F4BE",
-      "ReserveDeployer": "0x7d890FA57D95536F49b6Bd1086A2C2E1304Ed656"
+      "Poseidon2": "0xbaA956c82A89811bf0bb7607CCa917486FE892BC",
+      "ReserveDeployer": "0x7AC177C5FFC2427C428B784043a50426e6a7A62b"
     }
   },
 } as const;
