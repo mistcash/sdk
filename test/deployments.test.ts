@@ -7,16 +7,16 @@ import { describe, expect, it } from 'vitest';
 import { getAddress, isAddress } from 'viem';
 import { DEPLOYMENTS, getDeployment } from '../src/contracts.js';
 
-const CONTRACTS = ['chamber', 'verifier', 'registrar', 'reserve', 'token'] as const;
+const CONTRACTS = ['chamber', 'verifier', 'registrar', 'reserve', 'token', 'defaultReserve', 'feeVault', 'usdc', 'usdt', 'weth'] as const;
 const LIBRARIES = ['Poseidon2', 'ReserveDeployer'] as const;
 
 describe('deployments', () => {
   it('publishes Hedera Testnet', () => {
-    expect(getDeployment(296)?.chamber).toBe('0x8b27AdA485d275168FF07ef6c066ACB0184f3e88');
+    expect(getDeployment(296)?.chamber).toBe('0x5046774f0AD98C376077E8E364A1d693EF52EF5d');
   });
 
   it('publishes Humanode Testnet 5', () => {
-    expect(getDeployment(14853)?.chamber).toBe('0xBD9be532564899d2dBAA8530E7A29b5C4a5B4Ef4');
+    expect(getDeployment(14853)?.chamber).toBe('0xF22365C5af3aED3e4754ca9b049E8b28CbAe8709');
   });
 
   it('returns undefined for a chain without a deployment', () => {
