@@ -93,6 +93,35 @@ describe('wasm integration', () => {
     expect((res as { error?: string }).error).toMatch(/cannot unmarshal/);
   });
 
+  it.skipIf(!hasWasm)('spend refuses a TxPayload outside the field', () => {
+    if (!spend || !hash2) throw new Error('wasm not loaded');
+    const req = buildSpendRequest({
+      chainId: '31337',
+      chamber: '0x1111111111111111111111111111111111111111' as const,
+      reserve: '0x3333333333333333333333333333333333333333' as const,
+      token: '0x4444444444444444444444444444444444444444' as const,
+      reserveConfig: hash2('789', '987'),
+      owner: '100',
+      ownerSecret: '12345',
+      userKeyExchange: '0',
+      keyIndex: 0,
+      inputs: [{ Blinding: '42', Amount: 1000n }],
+      outputs: [
+        { id: null, Owner: '0', Blinding: '1', Amount: 500n },
+        { id: null, Owner: '0', Blinding: '2', Amount: 500n },
+      ],
+      withdraw: 0n,
+      withdrawTo: '0',
+      txPayload: 2n ** 254n,
+      txLeaves: ['1', '0'],
+      stateLeaves: ['1'],
+      userLeaves: [],
+    });
+    const res = spend(serializeSpendRequest(req));
+    expect(res.status).toBe('error');
+    expect((res as { error?: string }).error).toMatch(/TxPayload/);
+  });
+
   it.skipIf(!hasWasm)('decrypt returns null for short commitments without crashing', () => {
     if (!decrypt || !hash2) throw new Error('wasm not loaded');
     expect(decrypt('5', ['1'])).toBeNull();
