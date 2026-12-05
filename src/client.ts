@@ -92,6 +92,11 @@ export interface SpendOpts {
   to?: string | null;
   withdraw?: bigint;
   withdrawTo?: string;
+  /**
+   * Free metadata the proof binds as public input `txPayload`, below the
+   * BN254 field modulus: a contract the spend withdraws to can check it.
+   */
+  txPayload?: bigint;
   notes?: Note[];
   /** Reserve to spend at. Defaults to first known. */
   reserve?: Hex;
@@ -448,6 +453,7 @@ export class MistClient {
       outputs: out,
       withdraw: opts.withdraw ?? 0n,
       withdrawTo: opts.withdraw && opts.withdrawTo ? this.addressOf(opts.withdrawTo) : '0',
+      txPayload: opts.txPayload,
       txLeaves,
       stateLeaves: st.stateLeaves,
       userLeaves: st.userLeaves,

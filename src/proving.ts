@@ -35,6 +35,8 @@ export interface SpendRequest {
   Out: SpendOutNote[];
   Withdraw: bigint;
   WithdrawTo: Hex | '0';
+  /** Public input the proof binds: a decimal field element. */
+  TxPayload: string;
   TxLeaves: string[];
   StateLeaves: string[];
   UserLeaves: string[];
@@ -76,6 +78,8 @@ export function buildSpendRequest(opts: {
   outputs: SpendOutNote[];
   withdraw: bigint;
   withdrawTo: Hex | '0';
+  /** Free metadata the proof binds as a public input; 0 when omitted. */
+  txPayload?: bigint;
   txLeaves: string[];
   stateLeaves: string[];
   userLeaves: string[];
@@ -94,6 +98,7 @@ export function buildSpendRequest(opts: {
     Out: opts.outputs,
     Withdraw: opts.withdraw,
     WithdrawTo: opts.withdrawTo,
+    TxPayload: String(opts.txPayload ?? 0n),
     TxLeaves: opts.txLeaves,
     StateLeaves: opts.stateLeaves,
     UserLeaves: opts.userLeaves,
