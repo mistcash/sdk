@@ -30,6 +30,8 @@ describe('proving adapter', () => {
     expect(a.KeyIndex).toBe(7);
     expect(a.In[1].Blinding).not.toBe(b.In[1].Blinding);
     expect(a.In[1].Amount).toBe(0n);
+    expect(a.TxPayload).toBe('0');
+    expect(buildSpendRequest({ ...opts, txPayload: 123n }).TxPayload).toBe('123');
   });
 
   it('serializes bigint amounts as bare JSON numbers', () => {

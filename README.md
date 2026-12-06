@@ -415,6 +415,13 @@ at a reserve without members use no index.
 by nobody and could never be spent. A withdrawal sends `amount: 0n` with
 `withdraw` and `withdrawTo`.
 
+### Binding terms with `txPayload`
+
+`spend({ ..., txPayload })` binds a value below the BN254 field modulus as the
+proof's `txPayload` public input (0 when omitted). A contract that a spend
+withdraws to can check it against its own terms, for example a relay router
+that pays its relayer out of the withdrawal.
+
 ### Paused Chamber
 
 The Chamber's guardian can pause inflows (`deposit`, `approveDeposits`) until
