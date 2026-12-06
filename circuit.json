@@ -1,10 +1,10 @@
 {
-  "sha256": "03f6ce73e329c0598cd7234ca534cc5943f78d5bc0c4a672681b9869cb390e0e",
+  "sha256": "d66a870b40406dc5ad7806eefecb1c1c820462757f1d7cba375d772367965ff9",
   "size": 19696805,
   "go": "go1.26.8",
   "gnark": "v0.16.4",
   "webgpu": {
-    "sha256": "2c04868645c91264b6e62e7dbaf42d15d757055a29c8efb1264aaf0e9aaefffd",
+    "sha256": "9dc10d887aeba14ca4948f125e07db9ca40467a1b2484aca4ffde228ca998e06",
     "size": 21573789
   },
   "core": {
@@ -13,7 +13,7 @@
   },
   "builtFrom": {
     "repo": "mist",
-    "commit": "81f3c7412e675e19a021b877d926228d7210f093"
+    "commit": "7efb70a0633e999404c8b697cca340a7b229e67a"
   },
-  "timestamp": "2026-12-06T05:15:21.896Z"
+  "timestamp": "2026-12-06T06:28:43.153Z"
 }
