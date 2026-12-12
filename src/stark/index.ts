@@ -124,6 +124,22 @@ export function walletOwner(wallet: Address): Hex {
   return padHex(wallet, { size: 32 });
 }
 
+/** Reveal a wallet-owned note opening to withdraw to the calling wallet or contract. */
+export function encodePublicExit(
+  note: Pick<Note, 'reserve' | 'asset' | 'amount' | 'blinding' | 'owner'>,
+  caller: Address,
+): Hex {
+  if (walletOwner(caller).toLowerCase() !== word(note.owner).toLowerCase())
+    throw Error('Public exit requires the note owner to call');
+  const value = amount(note.amount);
+  if (value === 0n) throw Error('Cannot exit an empty note');
+  return encodeFunctionData({
+    abi: starkChamberAbi,
+    functionName: 'publicExit',
+    args: [note.reserve, note.asset, value, word(note.blinding)],
+  });
+}
+
 /** The exact 504 bytes passed by Chamber to the verifier. */
 export function encodeStarkPublic(p: SpendInputs): Hex {
   if (p.auth_done !== 0 && p.auth_done !== 1) throw Error('Invalid auth_done');
