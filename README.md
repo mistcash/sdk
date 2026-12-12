@@ -15,6 +15,16 @@ loader check the WASM SHA-256 against the bundled manifest before compilation.
 The SDK also checks that the worker reports the same digest. Deploy matching
 assets together and trust the JavaScript that performs these checks.
 
+With WebGPU inactive, the browser worker can split the 26-bit and 24-bit
+nonce searches across two to six child workers. This requires JSPI, at
+least four reported logical CPUs and a module exporting `grind_range`.
+Allow the same trusted HTTP(S) worker URL in your worker policy. Each
+child receives the checked module, a 32-byte search prefix, the work
+factor and range starts. It has its own memory. The parent waits for
+lower ranges before selecting a nonce, which Rust checks before use.
+The 12-bit search, Node and unsupported hosts use single-threaded WASM.
+If a child fails or times out, Rust restarts that search locally.
+
 ### Quote a withdrawal
 
 A wallet or contract can open one of its notes publicly. The owning
@@ -56,7 +66,7 @@ does not lock the net payout.
 
 ### Profile a local proof
 
-`loadStarkProver` returns `setup.ms` for startup and `setup.keyMs` for the configuration and verifying key. Each `prove` result includes `timing.ms` for the worker call, including mandatory local verification. Treat local timings as sensitive and keep them out of shared logs.
+`loadStarkProver` returns `setup.ms` for startup and `setup.keyMs` for the configuration and verifying key. Each `prove` result includes `timing.ms` for the worker call, including mandatory local verification. Treat local timings as sensitive and keep them out of shared logs. The WASM memory counter covers the prover instance and excludes any child workers.
 
 With a module that calls `mist.phase`, `timing.phases` gives milliseconds for `witness`, `prove`, `encode` (the proof codec), `verify` and `serialize` (the final JSON response). The prover total includes trace generation, commitments and grinding. The `stark` stage includes the final query nonce search. Nested stages overlap. A module without markers returns an empty phase map.
 
