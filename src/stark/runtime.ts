@@ -1,4 +1,7 @@
+import { sha256 as wasmSha256 } from '../../wasm/stark.json';
 import { createGrinder } from './gpu.js';
+
+export { wasmSha256 };
 
 type Wasm = {
   memory: WebAssembly.Memory;
@@ -20,7 +23,15 @@ export type Timing = {
   backend: Backend;
 };
 
-export async function runtime(bytes: ArrayBuffer, webgpu: boolean) {
+export async function runtime(source: Uint8Array, webgpu: boolean) {
+  if (!globalThis.crypto?.subtle) throw Error('STARK prover requires Web Crypto in a secure context');
+  // Buffer.slice can alias the caller. Hash and compile the same private snapshot.
+  const bytes = Uint8Array.from(source);
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  const actual = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
+  if (actual !== wasmSha256) throw Error('STARK WASM digest mismatch');
+  const module = await WebAssembly.compile(bytes);
+
   const jspi = WebAssembly as unknown as JSPI;
   let gpu: Awaited<ReturnType<typeof createGrinder>> | undefined;
   let reason: string | undefined;
@@ -35,7 +46,6 @@ export async function runtime(bytes: ArrayBuffer, webgpu: boolean) {
   const backend = (): Backend => (gpu ? { kind: 'webgpu', adapter: gpu.name } : { kind: 'wasm', reason });
   let rounds: Round[] = [];
   let merkle = { layers: 0, parents: 0, ms: 0 };
-  const module = await WebAssembly.compile(bytes);
   let wasm: Wasm;
   function fill(ptr: number, len: number) {
     const view = new Uint8Array(wasm.memory.buffer, ptr, len);
