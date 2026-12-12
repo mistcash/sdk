@@ -3,6 +3,7 @@ import { it, expect, describe } from 'vitest';
 import { decodeFunctionData, size, toHex, zeroAddress } from 'viem';
 import {
   decodeStarkPublic,
+  encodePublicExit,
   encodeStarkPublic,
   encodeStarkSpend,
   loadStarkProver,
@@ -17,6 +18,22 @@ const vectors = JSON.parse(
 const wasm = readFileSync(new URL('../wasm/mist-stark.wasm', import.meta.url));
 
 describe('STARK Chamber boundary', () => {
+  it('encodes a public exit only for the calling note owner', () => {
+    const caller = '0x0000000000000000000000000000000000000001';
+    const note = {
+      reserve: vectors[0].withdraw_reserve,
+      asset: vectors[0].withdraw_asset,
+      blinding: toHex(123n, { size: 32 }),
+      amount: String((1n << 120n) - 1n),
+      owner: walletOwner(caller),
+    };
+    const decoded = decodeFunctionData({ abi: starkChamberAbi, data: encodePublicExit(note, caller) });
+    expect(decoded.functionName).toBe('publicExit');
+    expect(decoded.args).toEqual([note.reserve, note.asset, BigInt(note.amount), note.blinding]);
+    expect(() => encodePublicExit(note, zeroAddress)).toThrow(/owner/);
+    expect(() => encodePublicExit({ ...note, amount: '0' }, caller)).toThrow(/empty/);
+  });
+
   it('matches every public byte and encodes the typed ABI', () => {
     expect(vectors).toHaveLength(4);
     for (const { pi_bytes, ...p } of vectors) {

@@ -4,6 +4,7 @@ export const starkChamberAbi = parseAbi([
   "function chamberId() view returns (uint256)",
   "function verifier() view returns (address)",
   "function handleZkp(bytes proof, (uint256 nullifier1, uint256 nullifier2, uint256 newNote1, uint256 newNote2, uint256 transactionsRoot, uint256 stateRoot, uint128 withdrawAmount, address withdrawAsset, address withdrawReserve, address withdrawTo, uint256 txPayload, uint256 owner, bool authDone) inputs, bytes auditorData)",
+  "function publicExit(address reserve, address asset, uint128 amount, bytes32 blinding)",
   "function deposit(address reserve_, uint256 ownerCommitment_, uint256 amount, address asset_, address refundTo) returns (uint256 noteHash, uint256 depositId)",
   "function deposit(address reserve_, uint256 ownerCommitment_, uint256 amount, address asset_) returns (uint256 noteHash, uint256 depositId)",
   "function merkleRoot() view returns (uint256)",
@@ -20,7 +21,8 @@ export const starkChamberAbi = parseAbi([
   "event ReserveRegistered(address indexed reserve, address indexed admin, uint256 leafIndex, uint256 reserveConfig, uint256 stateRoot)",
   "event ReserveConfigUpdated(address indexed reserve, uint256 reserveConfig, uint256 stateRoot)",
   "event ZkStateRootUpdated(uint256 indexed newRoot, uint256 previousRootExpiresAt)",
-  "event PrivateTransfer(uint256 indexed privateTxKey, uint256 newNote1, uint256 newNote2, bytes auditorData)"
+  "event PrivateTransfer(uint256 indexed privateTxKey, uint256 newNote1, uint256 newNote2, bytes auditorData)",
+  "event PublicExit(uint256 indexed note, uint256 indexed nullifier, address indexed owner)"
 ]);
 export const starkReserveAbi = parseAbi([
   "function registeredUsersRoot() view returns (uint256)",

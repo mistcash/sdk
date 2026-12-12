@@ -21,6 +21,7 @@ const contracts = {
     'chamberId',
     'verifier',
     'handleZkp',
+    'publicExit',
     'deposit',
     'merkleRoot',
     'zkStateRoot',
@@ -37,6 +38,7 @@ const contracts = {
     'ReserveConfigUpdated',
     'ZkStateRootUpdated',
     'PrivateTransfer',
+    'PublicExit',
   ],
   Reserve: [
     'registeredUsersRoot',
