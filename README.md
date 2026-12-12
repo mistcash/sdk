@@ -17,6 +17,14 @@ assets together and trust the JavaScript that performs these checks.
 
 For a wallet- or contract-owned note, `encodePublicExit(note, caller)` from `@mistcash/sdk/stark` builds calldata without loading the prover. Send it from the owning address to the Chamber proxy that holds the note tree. This publishes the note opening and pays the caller through the reserve, subject to the spend pause, withdrawal cap and fee. A MIST secret-owned note requires a proof.
 
+### Profile a local proof
+
+`loadStarkProver` returns `setup.ms` for startup and `setup.keyMs` for the configuration and verifying key. Each `prove` result includes `timing.ms` for the worker call, including mandatory local verification. Treat local timings as sensitive and keep them out of shared logs.
+
+With a module that calls `mist.phase`, `timing.phases` gives milliseconds for `witness`, `prove`, `encode` (the proof codec), `verify` and `serialize` (the final JSON response). The prover total includes trace generation, commitments and grinding. The `stark` stage includes the final query nonce search. Nested stages overlap. A module without markers returns an empty phase map.
+
+`timing.gpu.merkle` and `timing.gpu.grind` count dispatches and bytes uploaded and downloaded. `writeMs` and `readMs` measure host work. `waitMs` spans submission through buffer mapping, including queueing, device work, readback and synchronisation. Each call starts with fresh counters.
+
 ### Rebuild and check the STARK assets
 
 Set `MIST_CORE` to the matching source checkout (default `../core`). Install

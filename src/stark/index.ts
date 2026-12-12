@@ -326,17 +326,20 @@ function wire(logs: Log[]) {
 
 export async function loadStarkProver(opts: Options = {}) {
   const profile = opts.profile ?? 'P128C';
+  const start = performance.now();
   const { send, terminate } = await transport(opts);
+  let config: Reply;
   const call = async <T>(op: string, params: object = {}) => (await send({ ...params, op })).result as T;
   try {
-    if ((await call<Hex>('config', { profile })) !== starkConfigIds[profile])
-      throw Error('WASM configId mismatch');
+    config = await send({ op: 'config', profile });
+    if (config.result !== starkConfigIds[profile]) throw Error('WASM configId mismatch');
   } catch (e) {
     terminate();
     throw e;
   }
   return {
     profile,
+    setup: { ms: performance.now() - start, keyMs: config.timing?.phases?.key },
     terminate: () => terminate(),
     backend: () => call<Backend>('backend'),
     identity: () => call<OwnerKey>('identity'),
