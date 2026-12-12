@@ -50,6 +50,8 @@ it('fails closed before compilation when Web Crypto hashing is unavailable', asy
 }, 30000);
 
 it('checks downloaded bytes in the worker and terminates it on failed initialisation', async () => {
+  // Node 22 compiles its HTTP parser when it first initializes Response.
+  const changedResponse = new Response(changed);
   const compile = vi.spyOn(WebAssembly, 'compile');
   const terminate = vi.fn();
   const scope = { onmessage: vi.fn(), postMessage: vi.fn() };
@@ -63,7 +65,7 @@ it('checks downloaded bytes in the worker and terminates it on failed initialisa
     }
   });
   vi.stubGlobal('location', { href: 'https://example.invalid/' });
-  const fetch = vi.fn(async () => new Response(changed));
+  const fetch = vi.fn(async () => changedResponse);
   vi.stubGlobal('fetch', fetch);
   await import('../src/stark/worker.js');
   await expect(loadStarkProver({ wasmUrl: '/proof.wasm' })).rejects.toThrow(/WASM digest mismatch/);
