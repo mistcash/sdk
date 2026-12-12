@@ -32,7 +32,14 @@
     "./mist-webgpu.wasm": "./wasm/mist-webgpu.wasm",
     "./wasm/mist-webgpu.wasm": "./wasm/mist-webgpu.wasm",
     "./circuit.json": "./circuit.json",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./stark": {
+      "types": "./dist/stark.d.ts",
+      "default": "./dist/stark.js"
+    },
+    "./mist-stark.wasm": "./wasm/mist-stark.wasm",
+    "./stark-worker.js": "./dist/stark-worker.js",
+    "./stark.json": "./wasm/stark.json"
   },
   "files": [
     "dist",
@@ -59,7 +66,11 @@
     "test:watch": "vitest",
     "test:dist": "npm run build && vitest run test/packaging.test.ts",
     "typecheck": "tsc --noEmit",
-    "verify": "npm run typecheck && npm run build && npm test"
+    "verify": "npm run typecheck && npm run build && npm test",
+    "sync:stark": "node scripts/sync-stark.mjs",
+    "stark:proofs": "node scripts/check-stark-proofs.mjs",
+    "stark:check": "node scripts/sync-stark.mjs --check",
+    "abis:legacy": "node scripts/sync-abis.mjs --legacy"
   },
   "peerDependencies": {
     "viem": "^2.0.0"

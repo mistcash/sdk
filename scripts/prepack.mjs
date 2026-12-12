@@ -60,3 +60,10 @@ if (!circuit.core || circuit.core.commit === 'unknown') {
   process.exit(1);
 }
 console.log(`prepack: circuits ${circuit.core.repo}@${circuit.core.commit.slice(0, 12)}`);
+
+const stark = JSON.parse(readFileSync(resolve(ROOT, 'wasm/stark.json'), 'utf8'));
+const binary = readFileSync(resolve(ROOT, 'wasm/mist-stark.wasm'));
+if (createHash('sha256').update(binary).digest('hex') !== stark.sha256 || !WebAssembly.validate(binary)) {
+  throw Error('STARK binary missing or stale. Run npm run sync:stark');
+}
+console.log('prepack: wasm/mist-stark.wasm OK');

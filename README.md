@@ -2,6 +2,35 @@
 
 Modular TypeScript SDK for MIST private payments on EVM.
 
+## Circle STARKs in this checkout
+
+`@mistcash/sdk/stark` targets a **fresh STARK Chamber with disposable assets**.
+The published 0.6.0 package and the deployment addresses below use Groth16.
+Do not reuse notes, addresses or keys from those deployments. The browser
+worker proves and verifies in WASM. WebGPU can accelerate Keccak nonce
+searches and large Merkle layers. Serve the `@mistcash/sdk/stark-worker.js`
+and `@mistcash/sdk/mist-stark.wasm` exports together from a trusted origin.
+
+### Rebuild and check the STARK assets
+
+Set `MIST_CORE` to the matching source checkout (default `../core`). Install
+Foundry, Rust nightly-2026-01-15 with the `wasm32-unknown-unknown` target and
+Binaryen 132. Run `npm ci` before the following commands.
+
+```sh
+npm run sync:stark
+npm run stark:check -- --rebuild
+npm run verify
+npm run build
+npm run stark:proofs
+```
+
+The sync step regenerates the ABI subset, public vectors, WASM and
+[`wasm/stark.json`](./wasm/stark.json). The manifest pins the STwo revision,
+AIR, preprocessed root, profile IDs and binary digest. The final command
+passes both profiles' Solidity fixtures, a forged amount and proof mutations
+through the packaged verifier.
+
 ## Install
 
 ```bash
