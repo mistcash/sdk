@@ -47,6 +47,8 @@ Call `quoteStarkWithdrawal(client, chamber, { kind: 'handleZkp', inputs: preview
 
 ## Local performance and verification
 
+With WebGPU off, browsers supporting JSPI and at least four logical CPUs can use two to six child workers for the larger nonce searches. Allow the same trusted worker URL in your policy. Helpers use separate memory and receive only the verified module and search parameters. A timeout or invalid result falls back to serial Rust. Node runs serially. The memory counter covers only the prover.
+
 `prover.setup.ms` includes startup and `setup.keyMs` covers key setup in the packaged prover. A proof returns `timing.ms` including local verification, `timing.rounds`, `timing.memoryBytes` and GPU dispatch, transfer and wait counters in `timing.gpu`. The worker populates `timing.phases` for witness construction, proving, encoding, verification and serialisation. Nested phases overlap. Keep timings out of shared logs.
 
 Run `npm run verify` to typecheck, build and test the package. With the matching core checkout, run `npm run stark:check -- --rebuild` and `npm run stark:proofs` to compare the contract ABIs, verifier parameters, vectors and WASM, then verify real and tampered proofs. Rebuilds require Foundry, Rust nightly-2026-01-15 with the wasm32-unknown-unknown target and Binaryen 132. Set `MIST_CORE` for a different source path. Run `npm run sync:stark` to regenerate these files after changing core. Append `-- --abi-only` for an ABI-only change.

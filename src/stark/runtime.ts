@@ -1,5 +1,6 @@
 import { sha256 as wasmSha256 } from '../../wasm/stark.json';
 import { createGrinder } from './gpu.js';
+import { cpuGrinder } from './pow.js';
 import { phaseTimer, transfers } from './timing.js';
 import type { Phases, TransferTiming } from './timing.js';
 
@@ -28,7 +29,7 @@ export type Timing = {
   backend: Backend;
 };
 
-export async function runtime(source: Uint8Array, webgpu: boolean) {
+export async function runtime(source: Uint8Array, webgpu: boolean, worker = false) {
   if (!globalThis.crypto?.subtle) throw Error('STARK prover requires Web Crypto in a secure context');
   // Buffer.slice can alias the caller. Hash and compile the same private snapshot.
   const bytes = Uint8Array.from(source);
@@ -48,6 +49,7 @@ export async function runtime(source: Uint8Array, webgpu: boolean) {
       reason = String(e);
     }
   }
+  const parallel = worker && !gpu && jspi.Suspending && jspi.promising ? cpuGrinder(module) : undefined;
   const backend = (): Backend => (gpu ? { kind: 'webgpu', adapter: gpu.name } : { kind: 'wasm', reason });
   let rounds: Round[];
   let timer: ReturnType<typeof phaseTimer>;
@@ -59,9 +61,9 @@ export async function runtime(source: Uint8Array, webgpu: boolean) {
     const view = new Uint8Array(wasm.memory.buffer, ptr, len);
     for (let i = 0; i < len; i += 65536) crypto.getRandomValues(view.subarray(i, i + 65536));
   }
-  function cpu(_ptr: number, bits: number) {
+  function cpu(ptr: number, bits: number) {
     rounds.push({ bits, backend: 'wasm' });
-    return -1n;
+    return parallel ? parallel(new DataView(wasm.memory.buffer, ptr, 32), bits) : -1n;
   }
   async function hashPairs(input: number, output: number, n: number) {
     if (!gpu) return 0;
@@ -104,7 +106,7 @@ export async function runtime(source: Uint8Array, webgpu: boolean) {
       random_fill: fill,
       phase: (id: number) => timer.mark(id),
       hash_pairs: gpu ? (new jspi.Suspending!(hashPairs) as Function) : () => 0,
-      grind_nonce: gpu ? (new jspi.Suspending!(grind) as Function) : cpu,
+      grind_nonce: gpu || parallel ? (new jspi.Suspending!(grind) as Function) : cpu,
     },
   };
   // starknet-ff pulls in unused bindgen table entries. Fail closed if any is called.
@@ -117,7 +119,7 @@ export async function runtime(source: Uint8Array, webgpu: boolean) {
   }
   const instance = await WebAssembly.instantiate(module, imports);
   wasm = instance.exports as unknown as Wasm;
-  const execute = gpu ? jspi.promising!(wasm.execute) : wasm.execute;
+  const execute = gpu || parallel ? jspi.promising!(wasm.execute) : wasm.execute;
   async function call(req: unknown) {
     const start = performance.now();
     rounds = [];
