@@ -69,6 +69,37 @@ it('caps the pool at six and accepts nonce zero', async () => {
   expect(await found).toBe(0n);
 });
 
+it.each([24, 26])('caps responsive misses at 32 times the expected %i-bit work', async (bits) => {
+  vi.stubGlobal('navigator', { hardwareConcurrency: 6 }); // The final wave has just one range.
+  const limit = 1n << BigInt(bits + 5);
+  let next = 0n;
+  let contiguous = true;
+  vi.stubGlobal('Worker', class extends Child {
+    postMessage = vi.fn(({ request: { start } }: { request: { start: bigint } }) => {
+      contiguous &&= start === next;
+      next += chunk;
+      this.reply(start < limit ? -1n : start);
+    });
+  });
+  expect(await cpuGrinder(module)!(prefix, bits)).toBe(-1n);
+  expect(contiguous).toBe(true);
+  expect(next).toBe(limit);
+});
+
+it('stops at the whole-search deadline even when each wave makes progress', async () => {
+  const found = cpuGrinder(module)!(prefix, 26);
+  for (let wave = 0; wave < 33; wave++) {
+    await vi.advanceTimersByTimeAsync(9_000);
+    for (const child of workers) child.reply(-1n);
+  }
+  await vi.advanceTimersByTimeAsync(3_000);
+  const expired = workers[0].terminate.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(workers[0].postMessage).toHaveBeenCalledTimes(34);
+  expect(expired).toBe(1);
+  expect(await found).toBe(-1n);
+});
+
 it('declines small searches, old modules, unsupported hosts and foreign or blob scripts', async () => {
   expect(await cpuGrinder(module)!(prefix, 12)).toBe(-1n);
   for (const href of ['https://foreign.test/x.js', 'blob:https://example.test/x']) {

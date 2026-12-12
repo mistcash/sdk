@@ -1,7 +1,7 @@
 export const nonceWorkerName = 'mist-stark-nonce';
 const count = 131072;
 const chunk = BigInt(count);
-const limit = (1n << 64n) - 1n;
+const searchMs = 5 * 60_000;
 
 type Words = readonly [bigint, bigint, bigint, bigint];
 type Job = { module: WebAssembly.Module; words: Words; bits: number };
@@ -54,6 +54,9 @@ export function cpuGrinder(module: WebAssembly.Module) {
   if (!WebAssembly.Module.exports(module).some((e) => e.name === 'grind_range' && e.kind === 'function')) return;
   return async (prefix: DataView, bits: number) => {
     if (bits < 20) return -1n;
+    // Bound responsive misses too. The current searches get 32 times their expected work.
+    const limit = 1n << BigInt(Math.min(bits + 5, 31));
+    const deadline = performance.now() + searchMs;
     const children: Worker[] = [];
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -64,17 +67,21 @@ export function cpuGrinder(module: WebAssembly.Module) {
         children.push(new Worker(url.href, { name: nonceWorkerName, type: 'module' }));
       }
       const stride = BigInt(width) * chunk;
-      for (let base = 0n; base + stride <= limit; base += stride) {
+      for (let base = 0n; base < limit; base += stride) {
+        const remaining = deadline - performance.now();
+        if (remaining <= 0) return -1n;
         const job = base === 0n ? { module, words, bits } : undefined;
         // Wait for every lower range even if a later range returns a hit first.
-        const wave = children.map((child, i) => search(child, base + BigInt(i) * chunk, job));
+        const active = children.slice(0, Number((limit - base) / chunk));
+        const wave = active.map((child, i) => search(child, base + BigInt(i) * chunk, job));
         const results = await Promise.race([
           Promise.all(wave),
           new Promise<never>((_, reject) => {
-            timeout = setTimeout(() => reject(Error('Nonce worker timeout')), 10000);
+            timeout = setTimeout(() => reject(Error('Nonce worker timeout')), Math.min(10_000, remaining));
           }),
         ]);
         clearTimeout(timeout);
+        if (performance.now() >= deadline) return -1n;
         const hit = results.find((n) => n !== -1n);
         if (hit !== undefined) return hit;
       }
