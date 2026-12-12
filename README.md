@@ -21,9 +21,16 @@ least four reported logical CPUs and a module exporting `grind_range`.
 Allow the same trusted HTTP(S) worker URL in your worker policy. Each
 child receives the checked module, a 32-byte search prefix, the work
 factor and range starts. It has its own memory. The parent waits for
-lower ranges before selecting a nonce, which Rust checks before use.
-The 12-bit search, Node and unsupported hosts use single-threaded WASM.
-If a child fails or times out, Rust restarts that search locally.
+each batch of ranges in full. Honest helpers produce the lowest valid
+nonce. Rust verifies a reported hit but cannot detect a missed lower hit.
+
+Each parallel search can try up to 32 times its expected work (2³¹
+candidates for 26 bits or 2²⁹ for 24 bits). A batch has ten seconds
+and the whole search has five minutes. On exhaustion, timeout, worker
+failure or an invalid reply, the parent stops all children and Rust
+restarts at zero. These limits cover the helpers only. Missing JSPI or
+`grind_range`, a WebGPU failure after initialization and the 12-bit
+CPU search all use serial Rust. Node stays single-threaded.
 
 ### Quote a withdrawal
 
