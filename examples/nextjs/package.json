@@ -8,11 +8,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@mistcash/example-wallet": "file:../shared",
     "@mistcash/sdk": "file:../..",
     "next": "^16.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "server-only": "^0.0.1",
     "viem": "^2.57.11"
   },
   "devDependencies": {

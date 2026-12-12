@@ -8,5 +8,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["*.ts", "lib"]
+  "include": ["payment.ts"]
 }

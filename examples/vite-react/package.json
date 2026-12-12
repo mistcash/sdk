@@ -5,9 +5,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@mistcash/example-wallet": "file:../shared",
     "@mistcash/sdk": "file:../..",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
