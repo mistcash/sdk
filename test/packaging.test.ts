@@ -42,7 +42,7 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
       assert.equal(sdk, stark);
       const functions = abi => abi.filter(item => item.type === 'function').map(item => item.name);
       const reserve = functions(sdk.starkReserveAbi);
-      assert.ok(reserve.includes('addUser') && reserve.includes('setFee') && reserve.includes('setScreener'));
+      assert.ok(reserve.includes('withdrawExit') && reserve.includes('addUser') && reserve.includes('setFee') && reserve.includes('setScreener'));
       assert.ok(!reserve.includes('grantPermission') && !reserve.includes('hasPermission'));
       const chamber = functions(sdk.starkChamberAbi);
       for (const name of ['enableTimelocks', 'proposeUpgrade', 'proposeVerifier', 'getTxArray',

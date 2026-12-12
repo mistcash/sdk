@@ -152,6 +152,7 @@ export const starkReserveAbi = parseAbi([
   "function transferAdmin(address newAdmin)",
   "function updateAuditorKey(uint256 keyHash_, uint256 keyInputPoint_)",
   "function withdraw(address to, uint256 amount, address asset)",
+  "function withdrawExit(address to, uint256 amount, address asset)",
   "event AdminTransferStarted(address indexed admin, address indexed pendingAdmin)",
   "event AdminTransferred(address indexed previousAdmin, address indexed newAdmin)",
   "event AssetMaxAmountSet(address indexed asset, uint256 maxAmount)",

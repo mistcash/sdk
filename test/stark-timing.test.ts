@@ -87,15 +87,13 @@ it('counts bytes from subarrays and keeps queue wait separate from host copies',
   expect(buffer.unmap).toHaveBeenCalledTimes(2);
 });
 
-it('resets local counters for each WASM call and accepts modules without markers', async () => {
+it('records verifier setup and resets local counters for each WASM call', async () => {
   const wasm = new Uint8Array(readFileSync(new URL('../wasm/mist-stark.wasm', import.meta.url)));
-  const markers = WebAssembly.Module.imports(new WebAssembly.Module(wasm)).some(
-    (i) => i.module === 'mist' && i.name === 'phase',
-  );
   const engine = await runtime(wasm, false);
   try {
     const config = await engine.call({ op: 'config', profile: 'P128C' });
-    expect(typeof config.timing.phases.key === 'number').toBe(markers);
+    expect(config.timing.phases.key).toBeGreaterThanOrEqual(0);
+    expect(config.timing.phases.serialize).toBeGreaterThanOrEqual(0);
     config.timing.gpu.merkle.uploadBytes = 42;
     const identity = await engine.call({ op: 'identity' });
     expect(identity.timing.phases.key).toBeUndefined();

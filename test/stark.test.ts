@@ -18,6 +18,12 @@ const vectors = JSON.parse(
 const wasm = readFileSync(new URL('../wasm/mist-stark.wasm', import.meta.url));
 
 describe('STARK Chamber boundary', () => {
+  it('keeps secret owner identifiers out of the default public vectors', () => {
+    const secretSpends = vectors.filter((p) => p.auth_done === 1);
+    expect(secretSpends.length).toBeGreaterThan(0);
+    for (const spend of secretSpends) expect(BigInt(spend.owner)).toBe(0n);
+  });
+
   it('rejects a foreign profile before instantiating any prover', async () => {
     // @ts-expect-error JavaScript callers can still supply other profiles.
     await expect(loadStarkProver({ wasm: new Uint8Array(), profile: 'P128J' })).rejects.toThrow(/profile/);
