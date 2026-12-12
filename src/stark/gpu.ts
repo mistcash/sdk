@@ -1,8 +1,8 @@
 declare const GPUBufferUsage: { MAP_READ: number; STORAGE: number; COPY_DST: number; COPY_SRC: number };
-declare const GPUMapMode: { READ: number };
 // Keccak-f[1600] for nonce search and the binary commitment trees. Each GPU invocation
 // owns a complete permutation. Static lane indices let the compiler use registers.
 import { keccak256 } from 'viem';
+import { transfers } from './timing.js';
 
 const rho = [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14];
 const rc = [
@@ -131,11 +131,11 @@ export async function createGrinder() {
       { binding: 1, resource: { buffer: target } },
     ],
   });
-  async function hashPairs(children: Uint8Array, parents: Uint8Array) {
+  async function hashPairs(children: Uint8Array, parents: Uint8Array, io = transfers()) {
     const n = parents.length / 32;
     if (lost || n <= 0 || n > maxParents || n % 64 || children.length !== n * 64)
       throw Error('Invalid Merkle layer or device lost');
-    device.queue.writeBuffer(source, 0, children);
+    io.write(device.queue, source, children);
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginComputePass();
     pass.setPipeline(treePipeline);
@@ -143,14 +143,10 @@ export async function createGrinder() {
     pass.dispatchWorkgroups(n / 64);
     pass.end();
     encoder.copyBufferToBuffer(target, 0, staging, 0, parents.length);
-    device.queue.submit([encoder.finish()]);
-    await staging.mapAsync(GPUMapMode.READ, 0, parents.length);
-    try {
-      parents.set(new Uint8Array(staging.getMappedRange(0, parents.length)));
+    await io.read(device.queue, encoder.finish(), staging, parents.length, (bytes) => {
+      parents.set(new Uint8Array(bytes));
       if (lost) throw Error('WebGPU device lost');
-    } finally {
-      staging.unmap();
-    }
+    });
   }
   const job = device.createBuffer({ size: 40, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const best = device.createBuffer({
@@ -165,17 +161,17 @@ export async function createGrinder() {
       { binding: 1, resource: { buffer: best } },
     ],
   });
-  const grind = async (prefix: Uint8Array, bits: number) => {
+  const grind = async (prefix: Uint8Array, bits: number, io = transfers()) => {
     if (prefix.length !== 32 || bits < 1 || bits > 31) throw Error('Unsupported grinding job');
     const size = 2 ** Math.min(19, Math.max(bits, 10));
     const data = new Uint32Array(10);
     new Uint8Array(data.buffer).set(prefix);
     data[9] = 2 ** (32 - bits);
-    device.queue.writeBuffer(best, 0, new Uint32Array([0xffffffff]));
+    io.write(device.queue, best, new Uint32Array([0xffffffff]));
     for (let start = 0; start < 2 ** 32; start += size) {
       if (lost) throw Error('WebGPU device lost');
       data[8] = start;
-      device.queue.writeBuffer(job, 0, data);
+      io.write(device.queue, job, data);
       const encoder = device.createCommandEncoder();
       const pass = encoder.beginComputePass();
       pass.setPipeline(pipeline);
@@ -183,10 +179,9 @@ export async function createGrinder() {
       pass.dispatchWorkgroups(size / 64);
       pass.end();
       encoder.copyBufferToBuffer(best, 0, read, 0, 4);
-      device.queue.submit([encoder.finish()]);
-      await read.mapAsync(GPUMapMode.READ);
-      const found = new Uint32Array(read.getMappedRange())[0];
-      read.unmap();
+      const found = await io.read(device.queue, encoder.finish(), read, 4, (bytes) =>
+        new Uint32Array(bytes)[0],
+      );
       if (found !== 0xffffffff) {
         const input = new Uint8Array(40);
         input.set(prefix);

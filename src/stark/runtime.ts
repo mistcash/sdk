@@ -1,5 +1,7 @@
 import { sha256 as wasmSha256 } from '../../wasm/stark.json';
 import { createGrinder } from './gpu.js';
+import { phaseTimer, transfers } from './timing.js';
+import type { Phases, TransferTiming } from './timing.js';
 
 export { wasmSha256 };
 
@@ -17,6 +19,9 @@ export type Backend = { kind: 'wasm' | 'webgpu'; reason?: string; adapter?: stri
 export type Round = { bits: number; backend: Backend['kind']; nonce?: number; ms?: number };
 export type Timing = {
   ms: number;
+  /** Milliseconds, inclusive of nested work. Empty for modules without phase markers. */
+  phases: Phases;
+  gpu: { merkle: TransferTiming; grind: TransferTiming };
   rounds: Round[];
   merkle: { layers: number; parents: number; ms: number };
   memoryBytes: number;
@@ -44,7 +49,10 @@ export async function runtime(source: Uint8Array, webgpu: boolean) {
     }
   }
   const backend = (): Backend => (gpu ? { kind: 'webgpu', adapter: gpu.name } : { kind: 'wasm', reason });
-  let rounds: Round[] = [];
+  let rounds: Round[];
+  let timer: ReturnType<typeof phaseTimer>;
+  let hashes: ReturnType<typeof transfers>;
+  let searches: ReturnType<typeof transfers>;
   let merkle = { layers: 0, parents: 0, ms: 0 };
   let wasm: Wasm;
   function fill(ptr: number, len: number) {
@@ -60,7 +68,11 @@ export async function runtime(source: Uint8Array, webgpu: boolean) {
     const start = performance.now();
     try {
       const buffer = wasm.memory.buffer;
-      await gpu.hashPairs(new Uint8Array(buffer, input, n * 64), new Uint8Array(buffer, output, n * 32));
+      await gpu.hashPairs(
+        new Uint8Array(buffer, input, n * 64),
+        new Uint8Array(buffer, output, n * 32),
+        hashes,
+      );
       merkle.layers++;
       merkle.parents += n;
       merkle.ms += performance.now() - start;
@@ -77,7 +89,7 @@ export async function runtime(source: Uint8Array, webgpu: boolean) {
     const prefix = new Uint8Array(wasm.memory.buffer, ptr, 32).slice();
     const start = performance.now();
     try {
-      const nonce = await gpu.grind(prefix, bits);
+      const nonce = await gpu.grind(prefix, bits, searches);
       rounds.push({ bits, backend: 'webgpu', nonce: Number(nonce), ms: performance.now() - start });
       return nonce;
     } catch (e) {
@@ -90,6 +102,7 @@ export async function runtime(source: Uint8Array, webgpu: boolean) {
   const imports: WebAssembly.Imports = {
     mist: {
       random_fill: fill,
+      phase: (id: number) => timer.mark(id),
       hash_pairs: gpu ? (new jspi.Suspending!(hashPairs) as Function) : () => 0,
       grind_nonce: gpu ? (new jspi.Suspending!(grind) as Function) : cpu,
     },
@@ -108,6 +121,12 @@ export async function runtime(source: Uint8Array, webgpu: boolean) {
   async function call(req: unknown) {
     const start = performance.now();
     rounds = [];
+    hashes = transfers();
+    searches = transfers();
+    timer = phaseTimer((ms) => {
+      const round = rounds[rounds.length - 1];
+      if (round) round.ms = ms;
+    });
     merkle = { layers: 0, parents: 0, ms: 0 };
     const bytes = new TextEncoder().encode(JSON.stringify(req));
     const ptr = wasm.input(bytes.length);
@@ -121,6 +140,8 @@ export async function runtime(source: Uint8Array, webgpu: boolean) {
     const timing: Timing = {
       ms: performance.now() - start,
       rounds,
+      phases: timer.finish(),
+      gpu: { merkle: hashes.timing, grind: searches.timing },
       merkle,
       memoryBytes: wasm.memory.buffer.byteLength,
       backend: backend(),
