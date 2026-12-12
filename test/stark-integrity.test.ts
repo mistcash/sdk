@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
-import { loadStarkProver, starkConfigIds } from '../src/stark/index.js';
+import { loadStarkProver, starkConfigId } from '../src/stark/index.js';
 
 const wasm = readFileSync(new URL('../wasm/mist-stark.wasm', import.meta.url));
 // An empty custom section changes the digest without changing the module's behaviour or config ID.
@@ -89,7 +89,7 @@ it.each([undefined, '0'.repeat(64)])('rejects a stale worker with digest %s', as
     terminate = terminate;
     onmessage = vi.fn();
     postMessage({ id, request }: { id: number; request: { op: string } }) {
-      const result = request.op === 'init' ? { kind: 'wasm' } : starkConfigIds.P128C;
+      const result = request.op === 'init' ? { kind: 'wasm' } : starkConfigId;
       this.onmessage({ data: { id, result, wasmSha256 } });
     }
   });

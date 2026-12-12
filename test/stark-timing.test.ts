@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { phaseTimer, transfers } from '../src/stark/timing.js';
-import { loadStarkProver, starkConfigIds } from '../src/stark/index.js';
+import { loadStarkProver, starkConfigId } from '../src/stark/index.js';
 import { runtime, wasmSha256 } from '../src/stark/runtime.js';
 
 afterEach(() => {
@@ -109,7 +109,7 @@ it('resets local counters for each WASM call and accepts modules without markers
 
 it('retains the profile check when exposing cold worker setup time', async () => {
   const closed = vi.fn();
-  let config = starkConfigIds.P128J as string;
+  let config = '0x' + '00'.repeat(32);
   vi.stubGlobal(
     'Worker',
     class {
@@ -123,7 +123,7 @@ it('retains the profile check when exposing cold worker setup time', async () =>
   );
   await expect(loadStarkProver()).rejects.toThrow('WASM configId mismatch');
   expect(closed).toHaveBeenCalledOnce();
-  config = starkConfigIds.P128C;
+  config = starkConfigId;
   const prover = await loadStarkProver();
   try {
     expect(prover.setup.ms).toBeGreaterThanOrEqual(0);

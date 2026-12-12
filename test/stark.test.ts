@@ -18,6 +18,11 @@ const vectors = JSON.parse(
 const wasm = readFileSync(new URL('../wasm/mist-stark.wasm', import.meta.url));
 
 describe('STARK Chamber boundary', () => {
+  it('rejects a foreign profile before instantiating any prover', async () => {
+    // @ts-expect-error JavaScript callers can still supply other profiles.
+    await expect(loadStarkProver({ wasm: new Uint8Array(), profile: 'P128J' })).rejects.toThrow(/profile/);
+  });
+
   it('encodes a public exit only for the calling note owner', () => {
     const caller = '0x0000000000000000000000000000000000000001';
     const note = {
@@ -59,7 +64,8 @@ describe('STARK Chamber boundary', () => {
       expect(() =>
         encodeStarkSpend({ ...proof, public_inputs: { ...p, auth_done: p.auth_done ? 0 : 1 } }),
       ).toThrow(/disagree/);
-      expect(() => encodeStarkSpend(proof, 'P128J')).toThrow(/profile/);
+      // @ts-expect-error A proof read from a file can carry the wrong profile.
+      expect(() => encodeStarkSpend({ ...proof, profile: 'P128J' })).toThrow(/profile/);
     }
   });
   it('rejects noncanonical address and authorization padding when decoding', () => {

@@ -3,12 +3,9 @@ node_modules
 .pnp
 .pnp.js
 
-# Build outputs (wasm/ is tracked: core-deploy is private, so CI cannot build it)
+# Build outputs
 dist
 coverage
-
-# Prover artifacts staged by hand for MIST_WASM_DIR runs
-.fixtures
 
 # Local env files
 .env

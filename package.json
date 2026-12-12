@@ -1,37 +1,17 @@
 {
   "name": "@mistcash/sdk",
   "version": "0.6.0",
-  "description": "Modular TypeScript SDK for MIST private payments on EVM.",
+  "description": "STwo proofs and contract bindings for MIST payments on EVM.",
   "license": "MIT",
   "type": "module",
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./dist/stark.js",
+  "module": "./dist/stark.js",
+  "types": "./dist/stark.d.ts",
   "exports": {
     ".": {
-      "import": {
-        "types": "./dist/index.d.ts",
-        "default": "./dist/index.js"
-      },
-      "require": {
-        "types": "./dist/index.d.cts",
-        "default": "./dist/index.cjs"
-      }
+      "types": "./dist/stark.d.ts",
+      "default": "./dist/stark.js"
     },
-    "./prover": {
-      "types": "./dist/prover.d.ts",
-      "node": "./dist/prover.node.js",
-      "default": "./dist/prover.js"
-    },
-    "./prover/webgpu": {
-      "types": "./dist/prover.webgpu.d.ts",
-      "default": "./dist/prover.webgpu.js"
-    },
-    "./mist.wasm": "./wasm/mist.wasm",
-    "./wasm/mist.wasm": "./wasm/mist.wasm",
-    "./mist-webgpu.wasm": "./wasm/mist-webgpu.wasm",
-    "./wasm/mist-webgpu.wasm": "./wasm/mist-webgpu.wasm",
-    "./circuit.json": "./circuit.json",
     "./package.json": "./package.json",
     "./stark": {
       "types": "./dist/stark.d.ts",
@@ -43,8 +23,7 @@
   },
   "files": [
     "dist",
-    "wasm",
-    "circuit.json"
+    "wasm"
   ],
   "sideEffects": false,
   "engines": {
@@ -55,31 +34,26 @@
   },
   "scripts": {
     "build": "tsup",
-    "sync:wasm": "node scripts/sync-wasm.mjs",
-    "abis": "node scripts/sync-abis.mjs",
-    "abis:check": "node scripts/sync-abis.mjs --check",
+    "abis:check": "npm run stark:check",
     "deployments": "node scripts/sync-deployments.mjs",
     "deployments:check": "node scripts/sync-deployments.mjs --check",
     "dev": "tsup --watch",
     "prepack": "node scripts/prepack.mjs",
-    "test": "vitest run",
+    "test": "npm run build && vitest run",
     "test:watch": "vitest",
     "test:dist": "npm run build && vitest run test/packaging.test.ts",
     "typecheck": "tsc --noEmit",
-    "verify": "npm run typecheck && npm run build && npm test",
+    "verify": "npm run typecheck && npm test",
     "sync:stark": "node scripts/sync-stark.mjs",
     "stark:proofs": "node scripts/check-stark-proofs.mjs",
-    "stark:check": "node scripts/sync-stark.mjs --check",
-    "abis:legacy": "node scripts/sync-abis.mjs --legacy"
+    "stark:check": "node scripts/sync-stark.mjs --check"
   },
   "peerDependencies": {
     "viem": "^2.0.0"
   },
-  "dependencies": {
-    "@noble/post-quantum": "^0.7.1"
-  },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "abitype": "^1.2.3",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
     "viem": "^2.57.11",
