@@ -2,6 +2,13 @@
 
 Modular TypeScript SDK for MIST private payments on EVM.
 
+## Circle STARKs in this checkout
+
+Use [`@mistcash/sdk/stark`](./STARK.md) for a **fresh STARK Chamber**. This
+entry point builds and verifies proofs with Rust in a worker and can accelerate
+Keccak nonce searches and large Merkle layers on WebGPU. Existing deployment addresses, the rest of this
+README and `@mistcash/sdk/prover` are for the Groth16 contracts.
+
 ## Install
 
 ```bash
