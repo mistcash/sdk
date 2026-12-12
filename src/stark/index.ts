@@ -6,7 +6,7 @@ import {
   starkMistSpendVerifierAbi,
   starkReserveAbi,
 } from './abi.generated.js';
-import { runtime } from './runtime.js';
+import { runtime, wasmSha256 } from './runtime.js';
 import type { Backend, Timing } from './runtime.js';
 export * from './abi.generated.js';
 export type { Backend, Timing } from './runtime.js';
@@ -232,10 +232,10 @@ export function encodeStarkSpend(file: SpendProof, profile: Profile = 'P128C'): 
   });
 }
 
-type Reply = { result: unknown; timing: Timing };
+type Reply = { result: unknown; timing: Timing; wasmSha256?: string };
 async function transport(opts: Options) {
   if (opts.wasm) {
-    const local = await runtime(opts.wasm.slice().buffer, !!opts.webgpu);
+    const local = await runtime(opts.wasm, !!opts.webgpu);
     let stopped = false;
     let queue = Promise.resolve();
     return {
@@ -257,6 +257,9 @@ async function transport(opts: Options) {
       },
     };
   }
+  const url = opts.wasmUrl
+    ? new URL(opts.wasmUrl, location.href)
+    : new URL('../wasm/mist-stark.wasm', import.meta.url);
   const worker = new Worker(opts.workerUrl ?? new URL('./stark-worker.js', import.meta.url), {
     type: 'module',
   });
@@ -289,11 +292,9 @@ async function transport(opts: Options) {
         reject(e);
       }
     });
-  const url = opts.wasmUrl
-    ? new URL(opts.wasmUrl, location.href)
-    : new URL('../wasm/mist-stark.wasm', import.meta.url);
   try {
-    await send({ op: 'init', url: url.href, webgpu: !!opts.webgpu });
+    const init = await send({ op: 'init', url: url.href, webgpu: !!opts.webgpu });
+    if (init.wasmSha256 !== wasmSha256) throw Error('STARK worker WASM digest mismatch');
   } catch (e) {
     terminate();
     throw e;

@@ -10,6 +10,10 @@ Do not reuse notes, addresses or keys from those deployments. The browser
 worker proves and verifies in WASM. WebGPU can accelerate Keccak nonce
 searches and large Merkle layers. Serve the `@mistcash/sdk/stark-worker.js`
 and `@mistcash/sdk/mist-stark.wasm` exports together from a trusted origin.
+Use HTTPS or localhost for Web Crypto. Both the worker and the in-process
+loader check the WASM SHA-256 against the bundled manifest before compilation.
+The SDK also checks that the worker reports the same digest. Deploy matching
+assets together and trust the JavaScript that performs these checks.
 
 For a wallet- or contract-owned note, `encodePublicExit(note, caller)` from `@mistcash/sdk/stark` builds calldata without loading the prover. Send it from the owning address to the Chamber proxy that holds the note tree. This publishes the note opening and pays the caller through the reserve, subject to the spend pause, withdrawal cap and fee. A MIST secret-owned note requires a proof.
 
