@@ -33,6 +33,7 @@ function constant(name) {
 const configId = constant('CONFIG_ID_P128C');
 src += 'export const starkConfigId = ' + JSON.stringify(configId) + ' as const;\n';
 sync('src/stark/abi.generated.ts', src);
+if (!check && process.argv.includes('--abi-only')) process.exit(0);
 if (!check || process.argv.includes('--rebuild')) {
   execFileSync('./build-wasm.sh', [], { cwd: rust, stdio: 'inherit' });
   const binary = readFileSync(
