@@ -1,4 +1,4 @@
-import { concatHex, encodeFunctionData, isAddress, isHex, padHex, size, toHex } from 'viem';
+import { concatHex, encodeFunctionData, isAddress, isHex, padHex, size, toHex, zeroAddress } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
 import {
   starkChamberAbi,
@@ -114,30 +114,91 @@ function addr(v: Address) {
   return padHex(v, { size: 24, dir: 'right' });
 }
 function amount(v: string) {
-  if (typeof v !== 'string' || !/^(0|[1-9][0-9]*)$/.test(v) || BigInt(v) >= 1n << 120n)
+  // A 120-bit amount fits in 37 decimal digits. Bound the input before parsing.
+  if (typeof v !== 'string' || v.length > 37 || !/^(0|[1-9][0-9]*)$/.test(v) || BigInt(v) >= 1n << 120n)
     throw Error('Expected a decimal string below 2^120');
   return BigInt(v);
 }
 
 export function walletOwner(wallet: Address): Hex {
-  if (!isAddress(wallet)) throw Error('Invalid wallet address');
+  if (typeof wallet !== 'string' || !isAddress(wallet)) throw Error('Invalid wallet address');
   return padHex(wallet, { size: 32 });
 }
 
-/** Reveal a wallet-owned note opening to withdraw to the calling wallet or contract. */
-export function encodePublicExit(
-  note: Pick<Note, 'reserve' | 'asset' | 'amount' | 'blinding' | 'owner'>,
-  caller: Address,
-): Hex {
-  if (walletOwner(caller).toLowerCase() !== word(note.owner).toLowerCase())
+type ExitNote = Pick<Note, 'reserve' | 'asset' | 'amount' | 'blinding' | 'owner'>;
+export type StarkWithdrawal =
+  | { kind: 'publicExit'; note: ExitNote; caller: Address }
+  | {
+      kind: 'handleZkp';
+      inputs: Pick<SpendInputs, 'withdraw_reserve' | 'withdraw_asset' | 'withdraw_amount' | 'withdraw_to'>;
+    };
+
+function withdrawalAddress(value: Address) {
+  if (typeof value !== 'string' || !isAddress(value) || value === zeroAddress)
+    throw Error('Expected a nonzero lowercase or checksummed address');
+  return value;
+}
+
+function opening(note: ExitNote, caller: Address) {
+  if (caller === zeroAddress || walletOwner(caller).toLowerCase() !== word(note.owner).toLowerCase())
     throw Error('Public exit requires the note owner to call');
-  const value = amount(note.amount);
-  if (value === 0n) throw Error('Cannot exit an empty note');
+  const gross = amount(note.amount);
+  if (!gross) throw Error('Cannot exit an empty note');
+  return {
+    reserve: withdrawalAddress(note.reserve),
+    asset: withdrawalAddress(note.asset),
+    gross,
+    blinding: word(note.blinding),
+  };
+}
+
+/** Reveal a wallet-owned note opening to withdraw to the calling wallet or contract. */
+export function encodePublicExit(note: ExitNote, caller: Address): Hex {
+  const { reserve, asset, gross, blinding } = opening(note, caller);
   return encodeFunctionData({
     abi: starkChamberAbi,
     functionName: 'publicExit',
-    args: [note.reserve, note.asset, value, word(note.blinding)],
+    args: [reserve, asset, gross, blinding],
   });
+}
+
+function withdrawal(request: StarkWithdrawal) {
+  if (request.kind === 'publicExit') {
+    const { reserve, asset, gross } = opening(request.note, request.caller);
+    return { reserve, asset, gross, capApplies: false };
+  }
+  if (request.kind !== 'handleZkp') throw Error('Unknown withdrawal method');
+  const { withdraw_to, withdraw_amount, withdraw_asset, withdraw_reserve } = request.inputs;
+  withdrawalAddress(withdraw_to);
+  const gross = amount(withdraw_amount);
+  if (!gross) throw Error('Expected a positive withdrawal');
+  return {
+    reserve: withdrawalAddress(withdraw_reserve),
+    asset: withdrawalAddress(withdraw_asset),
+    gross,
+    capApplies: true,
+  };
+}
+
+/** Read policy at one block. Keep the amount, recipient and note opening local. */
+export async function quoteStarkWithdrawal(client: PublicClient, chamber: Address, request: StarkWithdrawal) {
+  withdrawalAddress(chamber);
+  const { reserve, asset, gross, capApplies } = withdrawal(request);
+  const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
+  const base = { address: reserve, abi: starkReserveAbi, blockNumber };
+  const [paused, cap, feeBps, denominator, vault] = await Promise.all([
+    client.readContract({ address: chamber, abi: starkChamberAbi, functionName: 'spendsPaused', blockNumber }),
+    client.readContract({ ...base, functionName: 'assetMaxAmount', args: [asset] }),
+    client.readContract({ ...base, functionName: 'feeBps' }),
+    client.readContract({ ...base, functionName: 'FEE_DENOMINATOR' }),
+    client.readContract({ ...base, functionName: 'feeVault' }),
+  ]);
+  if (paused) throw Error('Spends are paused');
+  if (capApplies && cap && gross > cap) throw Error('Withdrawal exceeds the reserve cap');
+  if (!denominator || feeBps > denominator) throw Error('Invalid reserve fee');
+  if (feeBps && vault === zeroAddress) throw Error('Reserve fee vault is missing');
+  const fee = (gross * feeBps) / denominator;
+  return { blockNumber, cap, capApplies, feeBps, gross, fee, net: gross - fee };
 }
 
 /** The exact 504 bytes passed by Chamber to the verifier. */
@@ -147,6 +208,7 @@ export function encodeStarkPublic(p: SpendInputs): Hex {
   if (!isHex(ad, { strict: true }) || (ad !== '0x' && ad.length !== 306))
     throw Error('Expected 0 or 152 auditor bytes');
   const value = amount(p.withdraw_amount);
+  if (value) withdrawalAddress(p.withdraw_to);
   const le = Uint8Array.from({ length: 16 }, (_, i) => Number((value >> BigInt(8 * i)) & 255n));
   return concatHex([
     word(p.nullifier1),
@@ -183,7 +245,7 @@ export function decodeStarkPublic(pi: Hex): SpendInputs {
     withdraw_amount: value.toString(),
     withdraw_asset: bytes(208, 20),
     withdraw_reserve: bytes(232, 20),
-    withdraw_to: bytes(256, 20),
+    withdraw_to: bytes(256, 20).toLowerCase() as Address,
     tx_payload: bytes(280),
     owner: bytes(312),
     auth_done: Number(bytes(344, 1)) as 0 | 1,
@@ -303,6 +365,8 @@ async function transport(opts: Options) {
 }
 
 function checked(request: SpendRequest) {
+  if (request.withdraw_to !== undefined && request.withdraw_to !== zeroAddress)
+    withdrawalAddress(request.withdraw_to);
   for (const note of [...request.inputs, ...request.outputs]) amount(note.amount);
   if (request.users_leaves?.length && (!request.ukx || request.key_index === undefined))
     throw Error('Messaging requires a fresh key_index and ukx');
