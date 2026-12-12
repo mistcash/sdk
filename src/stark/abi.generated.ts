@@ -27,6 +27,10 @@ export const starkChamberAbi = parseAbi([
 export const starkReserveAbi = parseAbi([
   "function registeredUsersRoot() view returns (uint256)",
   "function registeredUsersCount() view returns (uint256)",
+  "function assetMaxAmount(address asset) view returns (uint256)",
+  "function feeBps() view returns (uint256)",
+  "function FEE_DENOMINATOR() view returns (uint256)",
+  "function feeVault() view returns (address)",
   "event UserRegistered(uint256 indexed leaf, uint256 index, uint256 root)",
   "event UserRemoved(uint256 indexed index, uint256 indexed leaf, uint256 root)",
   "function addUser(uint256 leaf) returns (uint256 index)",

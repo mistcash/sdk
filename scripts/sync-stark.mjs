@@ -43,6 +43,10 @@ const contracts = {
   Reserve: [
     'registeredUsersRoot',
     'registeredUsersCount',
+    'assetMaxAmount',
+    'feeBps',
+    'FEE_DENOMINATOR',
+    'feeVault',
     'UserRegistered',
     'UserRemoved',
     'addUser',
@@ -69,6 +73,7 @@ function constant(name) {
 const ids = { P128C: constant('CONFIG_ID_P128C'), P128J: constant('CONFIG_ID_P128J') };
 src += 'export const starkConfigIds = ' + JSON.stringify(ids, null, 2) + ' as const;\n';
 sync('src/stark/abi.generated.ts', src);
+if (!check && process.argv.includes('--abi-only')) process.exit(0);
 if (!check || process.argv.includes('--rebuild')) {
   execFileSync('./build-wasm.sh', [], { cwd: rust, stdio: 'inherit' });
   const binary = readFileSync(
