@@ -1,0 +1,121 @@
+import { createGrinder } from './gpu.js';
+
+type Wasm = {
+  memory: WebAssembly.Memory;
+  input(length: number): number;
+  execute(): number;
+  output(): number;
+};
+type JSPI = {
+  Suspending?: new (f: (...args: number[]) => Promise<bigint | number>) => CallableFunction;
+  promising?: (f: Wasm['execute']) => () => Promise<number>;
+};
+export type Backend = { kind: 'wasm' | 'webgpu'; reason?: string; adapter?: string };
+export type Round = { bits: number; backend: Backend['kind']; nonce?: number; ms?: number };
+export type Timing = {
+  ms: number;
+  rounds: Round[];
+  merkle: { layers: number; parents: number; ms: number };
+  memoryBytes: number;
+  backend: Backend;
+};
+
+export async function runtime(bytes: ArrayBuffer, webgpu: boolean) {
+  const jspi = WebAssembly as unknown as JSPI;
+  let gpu: Awaited<ReturnType<typeof createGrinder>> | undefined;
+  let reason: string | undefined;
+  if (webgpu) {
+    try {
+      if (!jspi.Suspending || !jspi.promising) throw Error('WebAssembly JSPI unavailable');
+      gpu = await createGrinder();
+    } catch (e) {
+      reason = String(e);
+    }
+  }
+  const backend = (): Backend => (gpu ? { kind: 'webgpu', adapter: gpu.name } : { kind: 'wasm', reason });
+  let rounds: Round[] = [];
+  let merkle = { layers: 0, parents: 0, ms: 0 };
+  const module = await WebAssembly.compile(bytes);
+  let wasm: Wasm;
+  function fill(ptr: number, len: number) {
+    const view = new Uint8Array(wasm.memory.buffer, ptr, len);
+    for (let i = 0; i < len; i += 65536) crypto.getRandomValues(view.subarray(i, i + 65536));
+  }
+  function cpu(_ptr: number, bits: number) {
+    rounds.push({ bits, backend: 'wasm' });
+    return -1n;
+  }
+  async function hashPairs(input: number, output: number, n: number) {
+    if (!gpu) return 0;
+    const start = performance.now();
+    try {
+      const buffer = wasm.memory.buffer;
+      await gpu.hashPairs(new Uint8Array(buffer, input, n * 64), new Uint8Array(buffer, output, n * 32));
+      merkle.layers++;
+      merkle.parents += n;
+      merkle.ms += performance.now() - start;
+      return 1;
+    } catch (e) {
+      reason = String(e);
+      gpu.destroy();
+      gpu = undefined;
+      return 0;
+    }
+  }
+  async function grind(ptr: number, bits: number) {
+    if (!gpu) return cpu(ptr, bits);
+    const prefix = new Uint8Array(wasm.memory.buffer, ptr, 32).slice();
+    const start = performance.now();
+    try {
+      const nonce = await gpu.grind(prefix, bits);
+      rounds.push({ bits, backend: 'webgpu', nonce: Number(nonce), ms: performance.now() - start });
+      return nonce;
+    } catch (e) {
+      reason = String(e);
+      gpu.destroy();
+      gpu = undefined;
+      return cpu(ptr, bits);
+    }
+  }
+  const imports: WebAssembly.Imports = {
+    mist: {
+      random_fill: fill,
+      hash_pairs: gpu ? (new jspi.Suspending!(hashPairs) as Function) : () => 0,
+      grind_nonce: gpu ? (new jspi.Suspending!(grind) as Function) : cpu,
+    },
+  };
+  // starknet-ff pulls in unused bindgen table entries. Fail closed if any is called.
+  for (const entry of WebAssembly.Module.imports(module)) {
+    if (entry.module === '__wbindgen_placeholder__' || entry.module === '__wbindgen_externref_xform__') {
+      (imports[entry.module] ??= {})[entry.name] = () => {
+        throw Error('Unexpected bindgen call ' + entry.name);
+      };
+    }
+  }
+  const instance = await WebAssembly.instantiate(module, imports);
+  wasm = instance.exports as unknown as Wasm;
+  const execute = gpu ? jspi.promising!(wasm.execute) : wasm.execute;
+  async function call(req: unknown) {
+    const start = performance.now();
+    rounds = [];
+    merkle = { layers: 0, parents: 0, ms: 0 };
+    const bytes = new TextEncoder().encode(JSON.stringify(req));
+    const ptr = wasm.input(bytes.length);
+    new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
+    bytes.fill(0);
+    const len = await execute();
+    const view = new Uint8Array(wasm.memory.buffer, wasm.output(), len);
+    const reply = JSON.parse(new TextDecoder().decode(view));
+    view.fill(0);
+    if ('error' in reply) throw Error(reply.error);
+    const timing: Timing = {
+      ms: performance.now() - start,
+      rounds,
+      merkle,
+      memoryBytes: wasm.memory.buffer.byteLength,
+      backend: backend(),
+    };
+    return { result: reply.result, timing };
+  }
+  return { call, backend, destroy: () => gpu?.destroy() };
+}

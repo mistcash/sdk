@@ -190,4 +190,9 @@ function main() {
   process.exit(failed ? 1 : 0);
 }
 
-main();
+// The BN254 and STARK contracts have different selectors and must never share a generated ABI.
+if (!process.argv.includes('--legacy') && existsSync(join(CONTRACTS_DIR, 'src/verifier/MistSpendVerifier.sol'))) {
+  await import('./sync-stark.mjs');
+} else {
+  main();
+}
