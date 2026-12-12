@@ -44,7 +44,6 @@
   "files": [
     "dist",
     "wasm",
-    "STARK.md",
     "circuit.json"
   ],
   "sideEffects": false,
