@@ -15,7 +15,44 @@ loader check the WASM SHA-256 against the bundled manifest before compilation.
 The SDK also checks that the worker reports the same digest. Deploy matching
 assets together and trust the JavaScript that performs these checks.
 
-For a wallet- or contract-owned note, `encodePublicExit(note, caller)` from `@mistcash/sdk/stark` builds calldata without loading the prover. Send it from the owning address to the Chamber proxy that holds the note tree. This publishes the note opening and pays the caller through the reserve, subject to the spend pause, withdrawal cap and fee. A MIST secret-owned note requires a proof.
+### Quote a withdrawal
+
+A wallet or contract can open one of its notes publicly. The owning
+address must call the Chamber proxy that holds the note tree. This reveals
+the blinding, spends the same nullifier as a private spend and pays the
+caller. No prover, messaging key or registration is needed, including
+after removal. Mark the note spent after confirmation. A successful
+opening appends no new notes.
+
+```ts
+import { encodePublicExit, quoteStarkWithdrawal } from '@mistcash/sdk/stark';
+
+const request = { kind: 'publicExit', note, caller } as const;
+const quote = await quoteStarkWithdrawal(client, chamber, request);
+if (quote.net === 0n) throw Error('The reserve fee consumes the withdrawal');
+const data = encodePublicExit(note, caller);
+```
+
+Use lowercase or checksummed addresses. The quote reads the Chamber pause
+and reserve policy at one block. Only the Chamber, reserve and token
+addresses are needed for these RPC reads. Sending or simulating `data`
+discloses the opening. Keep it local until ready to publish.
+
+This quote targets a Chamber whose `publicExit` calls
+`Reserve.withdrawExit`. That method exempts the caller's whole note from
+the asset cap. For an ordinary proof withdrawal, call
+`quoteStarkWithdrawal(client, chamber, { kind: 'handleZkp', inputs: preview })`
+with the result of `prover.preview`. The cap applies to the gross amount
+even when withdrawing the full balance. A cap of zero means unlimited.
+Secret-owned notes require a proof and the reserve's usual membership
+checks.
+
+Both paths respect the Chamber spend pause and pay the ordinary fee.
+A positive fee rate requires a fee vault even if the fee rounds down to
+zero. The quote reports `gross`, `fee` and `net` in token base units.
+It does not verify note membership, unspent status or deployed code.
+The reserve can change its fee up to 100% before settlement. The quote
+does not lock the net payout.
 
 ### Profile a local proof
 
@@ -39,8 +76,9 @@ npm run build
 npm run stark:proofs
 ```
 
-The sync step regenerates the ABI subset, public vectors, WASM and
-[`wasm/stark.json`](./wasm/stark.json). The manifest pins the STwo revision,
+For an ABI-only change, use `npm run sync:stark -- --abi-only` and then
+`npm run stark:check`. The full sync regenerates the ABI subset, public
+vectors, WASM and [`wasm/stark.json`](./wasm/stark.json). The manifest pins the STwo revision,
 AIR, preprocessed root, profile IDs and binary digest. The final command
 passes both profiles' Solidity fixtures, a forged amount and proof mutations
 through the packaged verifier.

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { it, expect, describe } from 'vitest';
-import { decodeFunctionData, size, toHex, zeroAddress } from 'viem';
+import { decodeFunctionData, getAddress, size, toHex, zeroAddress } from 'viem';
 import {
   decodeStarkPublic,
   encodePublicExit,
@@ -21,8 +21,8 @@ describe('STARK Chamber boundary', () => {
   it('encodes a public exit only for the calling note owner', () => {
     const caller = '0x0000000000000000000000000000000000000001';
     const note = {
-      reserve: vectors[0].withdraw_reserve,
-      asset: vectors[0].withdraw_asset,
+      reserve: getAddress(vectors[1].withdraw_reserve),
+      asset: getAddress(vectors[1].withdraw_asset),
       blinding: toHex(123n, { size: 32 }),
       amount: String((1n << 120n) - 1n),
       owner: walletOwner(caller),
@@ -32,6 +32,8 @@ describe('STARK Chamber boundary', () => {
     expect(decoded.args).toEqual([note.reserve, note.asset, BigInt(note.amount), note.blinding]);
     expect(() => encodePublicExit(note, zeroAddress)).toThrow(/owner/);
     expect(() => encodePublicExit({ ...note, amount: '0' }, caller)).toThrow(/empty/);
+    expect(() => encodePublicExit({ ...note, owner: walletOwner(zeroAddress) }, zeroAddress)).toThrow(/owner/);
+    expect(() => encodePublicExit({ ...note, reserve: zeroAddress }, caller)).toThrow(/address/);
   });
 
   it('matches every public byte and encodes the typed ABI', () => {
@@ -76,6 +78,8 @@ describe('STARK Chamber boundary', () => {
     expect(() => encodeStarkPublic({ ...p, withdraw_amount: String(1n << 120n) })).toThrow(/decimal/);
     expect(() => encodeStarkPublic({ ...p, auditor_data: '0xff' })).toThrow(/auditor/);
     expect(() => encodeStarkPublic({ ...p, new_note1: '0x01' })).toThrow(/bytes32/);
+    const badChecksum = '0x787bc77F1700DCE0f8c1581c18A12d3153D1b150';
+    expect(() => encodeStarkPublic({ ...vectors[1], withdraw_to: badChecksum })).toThrow(/address/);
     expect(() => encodeStarkPublic({ ...p, owner: ('0x' + 'z'.repeat(64)) as `0x${string}` })).toThrow();
   });
   it('runs the real WASM and rejects duplicate notes and unbound messaging requests', async () => {
@@ -103,6 +107,8 @@ describe('STARK Chamber boundary', () => {
         zkstate_leaves: [],
         reserve_config: chamber_id,
       };
+      const badChecksum = '0x787bc77F1700DCE0f8c1581c18A12d3153D1b150';
+      await expect(prover.prove({ ...req, withdraw_to: badChecksum })).rejects.toThrow(/address/);
       await expect(prover.prove(req)).rejects.toThrow(/duplicate input/);
       await expect(prover.prove({ ...req, users_leaves: [a.owner] })).rejects.toThrow(/key_index/);
       const p = vectors[0];
