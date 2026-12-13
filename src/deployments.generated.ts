@@ -36,3 +36,30 @@ export const DEPLOYMENTS = {
     }
   },
 } as const;
+
+/** Published STwo address books, by chain id (`mistcash/core` deployments/stark/<chainId>.json). */
+export const STARK_DEPLOYMENTS = {
+  11155111: {
+    "chamber": "0xB04f0603A82Ec24404a089113D8B1cEbea598c4E",
+    "verifier": "0xa03C1b8D74626C50E597f536De41597700C83B70",
+    "registrar": "0x9cce67d45446AaD400043205360d5b02aff72510",
+    "reserve": "0x128Dc5a03d78C8E476fF51e37abB6558690c7cf2",
+    "token": "0x576C84F7Da08075AD6D683770778683AB65b4e96",
+    "defaultReserve": "0x3b8eab55fe01fA679163621Ad85538de966020D9",
+    "feeVault": "0xD5FeC39e753F3F32Be0DC0A7370AABb1201b9482",
+    "usdc": "0x1b04c53B6B79B025df52be32e214897270d900eA",
+    "usdt": "0x21aA52D79fB2225b1A55d3e6FD1D609099060b2c",
+    "weth": "0x9D65e8d4955C040a4ad85dA2B8Cc49BeAeEBE7B5",
+    "chamberImplementation": "0xC88BC9f2B98573F439E6F12a7a7854FDD06EF8d6",
+    "verifierModules": {
+      "StwoFriModule": "0x9E2af933f91F245bcec7f0FA0070e7194898ECCC",
+      "StwoPcsModule": "0xF070bAc4d01480BA60349B26eb221e867BAfc13b",
+      "SpendAirModule": "0x030675531Dba97E74e723d85eBfCFa38da9b5fDf"
+    },
+    "libraries": {
+      "ReserveDeployer": "0x6d187a84193472ddA01786a15f834991a11F2135"
+    },
+    "deployBlock": 12331652,
+    "readyBlock": 12331672
+  },
+} as const;

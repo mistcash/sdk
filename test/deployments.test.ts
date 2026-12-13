@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress, isAddress } from 'viem';
-import { DEPLOYMENTS, getDeployment } from '../src/contracts.js';
+import { DEPLOYMENTS, STARK_DEPLOYMENTS, getDeployment, getStarkDeployment } from '../src/contracts.js';
 
 const CONTRACTS = ['chamber', 'verifier', 'registrar', 'reserve', 'token', 'defaultReserve', 'feeVault', 'usdc', 'usdt', 'weth'] as const;
 const LIBRARIES = ['Poseidon2', 'ReserveDeployer'] as const;
@@ -28,6 +28,32 @@ describe('deployments', () => {
       const addresses = [...CONTRACTS.map((k) => book[k]), ...LIBRARIES.map((k) => book.libraries[k])];
       for (const address of addresses) {
         expect(isAddress(address, { strict: false }), `${chainId}: ${address}`).toBe(true);
+        expect(address, `${chainId}: not checksummed`).toBe(getAddress(address));
+      }
+    }
+  });
+
+  it('publishes the STwo deployment on Sepolia', () => {
+    const book = getStarkDeployment(11155111);
+    expect(book?.chamber).toBe('0xB04f0603A82Ec24404a089113D8B1cEbea598c4E');
+    expect(book?.verifier).toBe('0xa03C1b8D74626C50E597f536De41597700C83B70');
+    expect(book?.deployBlock).toBe(12331652);
+    expect(book?.readyBlock).toBeGreaterThanOrEqual(book!.deployBlock);
+  });
+
+  it('returns undefined for a chain without a STwo deployment', () => {
+    expect(getStarkDeployment(1)).toBeUndefined();
+  });
+
+  it('holds checksummed addresses for every STwo contract, module and library', () => {
+    for (const [chainId, book] of Object.entries(STARK_DEPLOYMENTS)) {
+      const addresses = [
+        ...CONTRACTS.map((k) => book[k]),
+        book.chamberImplementation,
+        ...Object.values(book.verifierModules),
+        book.libraries.ReserveDeployer,
+      ];
+      for (const address of addresses) {
         expect(address, `${chainId}: not checksummed`).toBe(getAddress(address));
       }
     }

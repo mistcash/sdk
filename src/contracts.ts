@@ -8,7 +8,7 @@
 import { keccak256, toHex } from 'viem';
 import type { Hex } from './types.js';
 import { abisHumanReadable, coreAbiHumanReadable, screeningAbiHumanReadable } from './abis.generated.js';
-import { DEPLOYMENTS } from './deployments.generated.js';
+import { DEPLOYMENTS, STARK_DEPLOYMENTS } from './deployments.generated.js';
 
 /**
  * Deposit screening (core#157): a reserve's screener approves queued
@@ -66,6 +66,33 @@ export { DEPLOYMENTS };
 /** The published deployment on `chainId`, or undefined. */
 export function getDeployment(chainId: number): Deployment | undefined {
   return (DEPLOYMENTS as Readonly<Record<number, Deployment>>)[chainId];
+}
+
+/** A published STwo deployment: the P128C verifier, its modules and the blocks it spans. */
+export interface StarkDeployment extends AddressBook {
+  chamberImplementation: Hex;
+  defaultReserve: Hex;
+  feeVault: Hex;
+  usdc: Hex;
+  usdt: Hex;
+  weth: Hex;
+  verifierModules: { StwoFriModule: Hex; StwoPcsModule: Hex; SpendAirModule: Hex };
+  libraries: { ReserveDeployer: Hex };
+  /** The block of the first deployment transaction, where event readers start. */
+  deployBlock: number;
+  /** The block of the last deployment transaction. */
+  readyBlock: number;
+}
+
+/**
+ * Published STwo deployments by chain id, generated from `mistcash/core`
+ * deployments/stark/<chainId>.json by `npm run deployments`.
+ */
+export { STARK_DEPLOYMENTS };
+
+/** The published STwo deployment on `chainId`, or undefined. */
+export function getStarkDeployment(chainId: number): StarkDeployment | undefined {
+  return (STARK_DEPLOYMENTS as Readonly<Record<number, StarkDeployment>>)[chainId];
 }
 
 /** The 14 public inputs of `handleZkp`, in order (`explorer.js` PUBLIC_INPUTS). */
