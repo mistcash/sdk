@@ -16,6 +16,7 @@ import {
   starkChamberAbi,
   starkConfigIds,
   starkDefaultProfile,
+  DEPLOYMENTS,
   starkMistSpendVerifierAbi,
   starkProfiles,
 } from '../src/stark/index.js';
@@ -206,5 +207,21 @@ describe('readStarkState', () => {
     await expect(
       readStarkState(chain(starkConfigIds.P100, { ...starkProfiles.P100, pcs }), prover, chamber, reserve),
     ).rejects.toThrow(/Wrong verifier profile/);
+  });
+});
+
+describe('published books', () => {
+  it('ship the Sepolia P100 deployment', () => {
+    const book = DEPLOYMENTS[11155111]!;
+    expect(book.profile).toEqual({ name: 'P100', configId: starkConfigIds.P100 });
+    expect(book.verifier).toBe('0x32F7403A6490F2F15A072495534CD11926D16875');
+    expect(book.chamber).toBe('0x7559bBB08ACAE8232823dF9dc6a91c44E5158e5A');
+  });
+
+  it('name a profile this package proves under, with its config ID', () => {
+    for (const book of Object.values(DEPLOYMENTS)) {
+      expect(Object.keys(starkConfigIds)).toContain(book!.profile.name);
+      expect(book!.profile.configId).toBe(starkConfigIds[book!.profile.name as Profile]);
+    }
   });
 });
