@@ -1,4 +1,4 @@
-// The STwo profiles the package proves under.
+// The STwo profiles the package proves under and the verifier it accepts.
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -12,13 +12,15 @@ import {
 import {
   encodeStarkSpend,
   loadStarkProver,
+  readStarkState,
   starkChamberAbi,
   starkConfigIds,
   starkDefaultProfile,
   starkMistSpendVerifierAbi,
   starkProfiles,
 } from '../src/stark/index.js';
-import type { Profile, SpendInputs, SpendProof, SpendRequest } from '../src/stark/index.js';
+import type { Address, Hex, PublicClient } from 'viem';
+import type { Profile, SpendInputs, SpendProof, SpendRequest, StarkProver } from '../src/stark/index.js';
 import { runtime, wasmSha256 } from '../src/stark/runtime.js';
 
 const vectors = JSON.parse(
@@ -130,5 +132,79 @@ describe('profiles', () => {
     } finally {
       prover.terminate();
     }
+  });
+});
+
+describe('readStarkState', () => {
+  const chamber = '0x00000000000000000000000000000000000000c1' as Address;
+  const reserve = '0x00000000000000000000000000000000000000e1' as Address;
+  const verifier = '0x00000000000000000000000000000000000000f1' as Address;
+  const root = toHex(5n, { size: 32 });
+
+  function chain(config: Hex, profile: object) {
+    const reads: Record<string, unknown> = {
+      verifier,
+      chamberId: 9n,
+      merkleRoot: 5n,
+      zkStateRoot: 5n,
+      registeredUsersRoot: 5n,
+      configId: config,
+      profile,
+    };
+    return {
+      getBlockNumber: async () => 100n,
+      getChainId: async () => 11155111,
+      getLogs: async () => [],
+      readContract: async ({ functionName }: { functionName: string }) => reads[functionName],
+    } as unknown as PublicClient;
+  }
+  const prover = {
+    profile: 'P100',
+    chamberId: async () => toHex(9n, { size: 32 }),
+    trees: async () => ({
+      notes: { leaves: [], root },
+      users: { leaves: [], root },
+      state: {
+        leaves: [],
+        root,
+        reserves: [{ reserve, reserve_config: root, users_root: root, leaf: root, index: 0 }],
+      },
+    }),
+  } as unknown as StarkProver;
+
+  it('accepts the verifier of the prover profile', async () => {
+    const state = await readStarkState(chain(starkConfigIds.P100, starkProfiles.P100), prover, chamber, reserve);
+    expect(state.verifier).toBe(verifier);
+  });
+
+  it('refuses a verifier of another profile', async () => {
+    await expect(
+      readStarkState(chain(starkConfigIds.P128C, starkProfiles.P128C), prover, chamber, reserve),
+    ).rejects.toThrow(/Wrong verifier profile/);
+  });
+
+  it.each([
+    ['preprocessed root', { preprocessedRoot: toHex(1n, { size: 32 }) }],
+    ['interaction proof of work', { interactionPowBits: 26 }],
+    ['composition proof of work', { compositionPowBits: 12 }],
+    ['AIR ID', { airId: starkProfiles.P128C.airId }],
+  ])('refuses the P100 config ID with another %s', async (_, change) => {
+    const profile = { ...starkProfiles.P100, ...change };
+    await expect(readStarkState(chain(starkConfigIds.P100, profile), prover, chamber, reserve)).rejects.toThrow(
+      /Wrong verifier profile/,
+    );
+  });
+
+  it("refuses the P100 profile under another profile's config ID", async () => {
+    await expect(
+      readStarkState(chain(starkConfigIds.P128C, starkProfiles.P100), prover, chamber, reserve),
+    ).rejects.toThrow(/Wrong verifier profile/);
+  });
+
+  it('refuses the P100 config ID with another PCS config', async () => {
+    const pcs = { ...starkProfiles.P100.pcs, fri: { ...starkProfiles.P100.pcs.fri, nQueries: 26 } };
+    await expect(
+      readStarkState(chain(starkConfigIds.P100, { ...starkProfiles.P100, pcs }), prover, chamber, reserve),
+    ).rejects.toThrow(/Wrong verifier profile/);
   });
 });

@@ -441,6 +441,35 @@ export async function loadStarkProver(opts: Options = {}) {
 }
 export type StarkProver = Awaited<ReturnType<typeof loadStarkProver>>;
 
+/** `MistSpendVerifier.profile()`. */
+type VerifierProfile = {
+  airId: Hex;
+  preprocessedRoot: Hex;
+  interactionPowBits: number;
+  compositionPowBits: number;
+  pcs: {
+    powBits: number;
+    fri: { logBlowupFactor: number; logLastLayerDegreeBound: number; nQueries: number; foldStep: number };
+    minLiftingLogSize: number;
+  };
+};
+function sameProfile(a: VerifierProfile, b: VerifierProfile) {
+  const flat = (p: VerifierProfile) =>
+    [
+      p.airId.toLowerCase(),
+      p.preprocessedRoot.toLowerCase(),
+      p.interactionPowBits,
+      p.compositionPowBits,
+      p.pcs.powBits,
+      p.pcs.fri.logBlowupFactor,
+      p.pcs.fri.logLastLayerDegreeBound,
+      p.pcs.fri.nQueries,
+      p.pcs.fri.foldStep,
+      p.pcs.minLiftingLogSize,
+    ].join();
+  return flat(a) === flat(b);
+}
+
 /** Reconstruct every tree at one block and compare it to the deployed system. */
 export async function readStarkState(
   client: PublicClient,
@@ -465,13 +494,14 @@ export async function readStarkState(
     }),
     client.getLogs({ address: [chamber, reserve], fromBlock, toBlock: blockNumber }),
   ]);
-  const config = await client.readContract({
-    address: verifier,
-    abi: starkMistSpendVerifierAbi,
-    functionName: 'configId',
-    blockNumber,
-  });
-  if (config !== starkConfigIds[prover.profile]) throw Error('Wrong verifier profile');
+  const at = { address: verifier, abi: starkMistSpendVerifierAbi, blockNumber } as const;
+  // The config ID leaves out the preprocessed root and the round proof-of-work bits.
+  const [config, profile] = await Promise.all([
+    client.readContract({ ...at, functionName: 'configId' }),
+    client.readContract({ ...at, functionName: 'profile' }),
+  ]);
+  if (config !== starkConfigIds[prover.profile] || !sameProfile(profile, starkProfiles[prover.profile]))
+    throw Error('Wrong verifier profile');
   const chamberId = await prover.chamberId(BigInt(chain), chamber);
   if (BigInt(chamberId) !== id) throw Error('Wrong Chamber or chain');
   const logs = events.filter((l) => !l.removed);
