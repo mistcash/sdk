@@ -122,7 +122,11 @@ export const starkChamberAbi = parseAbi([
   "event ZkStateRootUpdated(uint256 indexed newRoot, uint256 previousRootExpiresAt)"
 ]);
 export const starkReserveAbi = parseAbi([
+  "function ASSETS() view returns (bytes32)",
   "function FEE_DENOMINATOR() view returns (uint256)",
+  "function METADATA() view returns (bytes32)",
+  "function SCREENING() view returns (bytes32)",
+  "function USERS() view returns (bytes32)",
   "function acceptAdmin()",
   "function addUser(uint256 leaf) returns (uint256 index)",
   "function admin() view returns (address)",
@@ -133,16 +137,21 @@ export const starkReserveAbi = parseAbi([
   "function feeBps() view returns (uint256)",
   "function feeRecipient() view returns (address)",
   "function feeVault() view returns (address)",
+  "function grantPermission(bytes32 role, address account)",
+  "function hasPermission(bytes32 role, address account) view returns (bool)",
   "function isRegisteredUser(uint256) view returns (bool)",
   "function keyHash() view returns (uint256)",
   "function keyInputPoint() view returns (uint256)",
+  "function leafNonce(uint256 leaf) view returns (uint256)",
   "function payFee(address asset, uint256 fee)",
   "function pendingAdmin() view returns (address)",
+  "function permissionEpoch(bytes32 role, address account) view returns (uint256)",
   "function refund(address to, uint256 amount, address asset)",
   "function registeredUserProof(uint256 index) view returns (uint256[])",
   "function registeredUsersCount() view returns (uint256)",
   "function registeredUsersRoot() view returns (uint256)",
   "function removeUser(uint256 index)",
+  "function revokePermission(bytes32 role, address account)",
   "function setAssetMaxAmount(address asset, uint256 maxAmount)",
   "function setAssetMinDeposit(address asset, uint256 minDeposit)",
   "function setFee(uint256 feeBps_)",
@@ -160,6 +169,8 @@ export const starkReserveAbi = parseAbi([
   "event FeeRecipientSet(address indexed recipient)",
   "event FeeSet(uint256 feeBps)",
   "event FeeVaultSet(address indexed feeVault)",
+  "event PermissionGranted(bytes32 indexed role, address indexed account)",
+  "event PermissionRevoked(bytes32 indexed role, address indexed account)",
   "event UserRegistered(uint256 indexed leaf, uint256 index, uint256 root)",
   "event UserRemoved(uint256 indexed index, uint256 indexed leaf, uint256 root)"
 ]);
@@ -178,9 +189,96 @@ export const starkFeeVaultAbi = parseAbi([
   "event OwnershipTransferred(address indexed previousOwner, address indexed newOwner)"
 ]);
 export const starkMistSpendVerifierAbi = parseAbi([
-  "function config() pure returns ((uint32 powBits, (uint256 logBlowupFactor, uint256 logLastLayerDegreeBound, uint256 nQueries, uint256 foldStep) fri, uint256 minLiftingLogSize) c)",
-  "function configId() pure returns (bytes32)",
+  "function MAX_POW_BITS() view returns (uint256)",
+  "function MIN_SECURITY_BITS() view returns (uint256)",
+  "function PADDING_ROWS() view returns (uint256)",
+  "function config() view returns ((uint32 powBits, (uint32 logBlowupFactor, uint32 logLastLayerDegreeBound, uint32 nQueries, uint32 foldStep) fri, uint32 minLiftingLogSize) c)",
+  "function configId() view returns (bytes32)",
   "function modules() view returns ((address at, bytes32 codehash) pcs, (address at, bytes32 codehash) fri, (address at, bytes32 codehash) air)",
-  "function verifySpend(bytes proof, bytes publicInputs) view"
+  "function profile() view returns ((bytes32 airId, bytes32 preprocessedRoot, uint32 interactionPowBits, uint32 compositionPowBits, (uint32 powBits, (uint32 logBlowupFactor, uint32 logLastLayerDegreeBound, uint32 nQueries, uint32 foldStep) fri, uint32 minLiftingLogSize) pcs) p)",
+  "function securityBits() view returns (uint256)",
+  "function verifySpend(bytes proof, bytes publicInputs) view",
+  "error AirInvalidLength()",
+  "error CircleInvalidLogSize()",
+  "error CircleInvalidQueries()",
+  "error CompositionProofOfWork()",
+  "error DegenerateSamplePoint()",
+  "error FriInvalidConfig()",
+  "error FriInvalidLength()",
+  "error FriInvalidQueries()",
+  "error FriNonCanonicalValue()",
+  "error InsufficientSecurity(uint256 bits)",
+  "error InteractionProofOfWork()",
+  "error InvalidAir()",
+  "error InvalidColumns()",
+  "error InvalidMask()",
+  "error InvalidModule()",
+  "error InvalidNumFriLayers()",
+  "error InvalidPcsConfig()",
+  "error InvalidPlan()",
+  "error InvalidPowBits()",
+  "error InvalidProgram()",
+  "error InvalidPublicInputsLength()",
+  "error InvalidQueryParameters()",
+  "error InvalidTreeHeight()",
+  "error LastLayerEvaluationsInvalid()",
+  "error LogupSumNotZero()",
+  "error MerkleInvalidLength()",
+  "error MerkleNonCanonicalValue()",
+  "error ModuleMismatch()",
+  "error NoQueries()",
+  "error OodsNotMatching()",
+  "error PcsInvalidLength()",
+  "error PcsNonCanonicalValue()",
+  "error PositionOutOfRange()",
+  "error PreprocessedRootMismatch()",
+  "error ProofOfWork()",
+  "error ProofTooShort()",
+  "error QueryValueMismatch()",
+  "error RootMismatch()",
+  "error StarkProofTooShort()",
+  "error TooManyQueries()",
+  "error WitnessEvaluationsInvalid(uint256 layer)",
+  "error WitnessTooLong()",
+  "error ZeroInverse()"
 ]);
-export const starkConfigId = "0xb9ed044ebdb838fc4aef8146f6a4acff81ce10fad18bc0f2b87a32c14f9ae8a6" as const;
+export const starkConfigIds = {
+  "P100": "0x3c945aaa29c17f616bb95c6ea7928150a7b7de95538ca2fdf22172181d508435",
+  "P128C": "0xb9ed044ebdb838fc4aef8146f6a4acff81ce10fad18bc0f2b87a32c14f9ae8a6"
+} as const;
+export const starkDefaultProfile = "P100" as const;
+/** What each named profile's `MistSpendVerifier.profile()` returns. */
+export const starkProfiles = {
+  "P100": {
+    "airId": "0xbb189e6fb1e360de76846c19e965002cca86f3cf3ea6b0bb39675293eff71db5",
+    "preprocessedRoot": "0xd3ca616342347984362ce5582c6c01c126b9b0e9669e5ae78717d280ab14cbcc",
+    "interactionPowBits": 0,
+    "compositionPowBits": 0,
+    "pcs": {
+      "powBits": 24,
+      "fri": {
+        "logBlowupFactor": 4,
+        "logLastLayerDegreeBound": 4,
+        "nQueries": 19,
+        "foldStep": 3
+      },
+      "minLiftingLogSize": 0
+    }
+  },
+  "P128C": {
+    "airId": "0xe3b825f6950fef28295b525230a169faa77cd0ca4664bd1d1fa721159f28addb",
+    "preprocessedRoot": "0xd3ca616342347984362ce5582c6c01c126b9b0e9669e5ae78717d280ab14cbcc",
+    "interactionPowBits": 26,
+    "compositionPowBits": 12,
+    "pcs": {
+      "powBits": 24,
+      "fri": {
+        "logBlowupFactor": 4,
+        "logLastLayerDegreeBound": 4,
+        "nQueries": 26,
+        "foldStep": 3
+      },
+      "minLiftingLogSize": 0
+    }
+  }
+} as const;

@@ -54,7 +54,7 @@ describe('STARK Chamber boundary', () => {
       expect(encodeStarkPublic(decodeStarkPublic(pi_bytes))).toBe(pi_bytes);
       expect(size(pi_bytes)).toBe(504);
       const proof: SpendProof = {
-        profile: 'P128C',
+        profile: 'P100',
         codec: 'mist-evm',
         proof: toHex(1, { size: 80 }),
         pi_bytes,
@@ -74,6 +74,7 @@ describe('STARK Chamber boundary', () => {
       ).toThrow(/disagree/);
       // @ts-expect-error A proof read from a file can carry the wrong profile.
       expect(() => encodeStarkSpend({ ...proof, profile: 'P128J' })).toThrow(/profile/);
+      expect(() => encodeStarkSpend(proof, 'P128C')).toThrow(/profile/);
     }
   });
   it('rejects noncanonical address and authorization padding when decoding', () => {
@@ -125,7 +126,7 @@ describe('STARK Chamber boundary', () => {
       await expect(prover.prove({ ...req, users_leaves: [a.owner] })).rejects.toThrow(/key_index/);
       const p = vectors[0];
       const verdict = await prover.verify({
-        profile: 'P128C',
+        profile: 'P100',
         codec: 'mist-evm',
         proof: '0xdead',
         pi_bytes: p.pi_bytes,
@@ -133,6 +134,9 @@ describe('STARK Chamber boundary', () => {
         prove_seconds: 0,
       });
       expect(verdict.valid).toBe(false);
+      await expect(
+        prover.verify({ profile: 'P128C', codec: 'mist-evm', proof: '0xdead', pi_bytes: p.pi_bytes, public_inputs: p, prove_seconds: 0 }),
+      ).rejects.toThrow(/wrong proof profile/);
     } finally {
       prover.terminate();
     }

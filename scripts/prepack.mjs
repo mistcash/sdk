@@ -7,8 +7,12 @@ if (createHash('sha256').update(binary).digest('hex') !== manifest.sha256 || !We
   throw Error('STARK binary missing or stale. Run npm run sync:stark');
 }
 
-if (Object.keys(manifest.configIds).length !== 1 || !/^0x[0-9a-f]{64}$/i.test(manifest.configIds.P128C))
-  throw Error('Expected a P128C-only STARK manifest');
+const profiles = Object.entries(manifest.profiles ?? {});
+if (
+  !manifest.profiles?.[manifest.defaultProfile] ||
+  profiles.some(([, p]) => !['configId', 'airId', 'preprocessedRoot'].every((k) => /^0x[0-9a-f]{64}$/i.test(p[k])))
+)
+  throw Error('Expected a STARK manifest naming its default profile and each profile ID');
 if (process.env.npm_lifecycle_event === 'prepack') {
   for (const name of ['stark.js', 'stark.d.ts', 'stark-worker.js']) {
     const file = new URL('../dist/' + name, import.meta.url);

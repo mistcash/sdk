@@ -43,7 +43,7 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
       const functions = abi => abi.filter(item => item.type === 'function').map(item => item.name);
       const reserve = functions(sdk.starkReserveAbi);
       assert.ok(reserve.includes('withdrawExit') && reserve.includes('addUser') && reserve.includes('setFee') && reserve.includes('setScreener'));
-      assert.ok(!reserve.includes('grantPermission') && !reserve.includes('hasPermission'));
+      assert.ok(reserve.includes('grantPermission') && reserve.includes('hasPermission'));
       const chamber = functions(sdk.starkChamberAbi);
       for (const name of ['enableTimelocks', 'proposeUpgrade', 'proposeVerifier', 'getTxArray',
         'transactionsExist', 'nullifiersSpent', 'assetsFromNote', 'approveDeposits', 'publicExit'])
@@ -51,12 +51,17 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
       assert.ok(functions(sdk.starkFeeVaultAbi).includes('setFeeWithdrawer'));
       const asset = name => readFileSync(new URL(import.meta.resolve('@mistcash/sdk/' + name)));
       assert(asset('stark-worker.js').length > 0);
-      assert.match(sdk.starkConfigId, /^0x[0-9a-f]{64}$/i);
-      assert.deepEqual(JSON.parse(asset('stark.json')).configIds, { P128C: sdk.starkConfigId });
+      assert.equal(sdk.starkDefaultProfile, 'P100');
+      const manifest = JSON.parse(asset('stark.json'));
+      assert.equal(manifest.defaultProfile, sdk.starkDefaultProfile);
+      assert.deepEqual(
+        Object.fromEntries(Object.entries(manifest.profiles).map(([name, p]) => [name, p.configId])),
+        sdk.starkConfigIds,
+      );
       assert.equal(typeof sdk.DEPLOYMENTS, 'object');
       const prover = await sdk.loadStarkProver({ wasm: asset('mist-stark.wasm') });
       try {
-        assert.equal(prover.profile, 'P128C');
+        assert.equal(prover.profile, 'P100');
         assert.match((await prover.identity()).owner, /^0x[0-9a-f]{64}$/i);
       } finally {
         prover.terminate();
