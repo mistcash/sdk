@@ -1,6 +1,6 @@
 # @mistcash/sdk
 
-Prove and verify MIST payments with STwo, under the `P100` profile by default. Use the generated contract ABIs with viem for deposits, reserve administration and settlement. Use test assets only.
+Prove and verify MIST payments with STwo under the `P100` profile. Use the generated contract ABIs with viem for deposits, reserve administration and settlement. Use test assets only.
 
 ## Run a payment locally
 
@@ -27,7 +27,7 @@ The `P100` stack is live on Sepolia with test assets. `DEPLOYMENTS[11155111]` ho
 | `MistSpendVerifier` (`P100`) | `0x32F7403A6490F2F15A072495534CD11926D16875` |
 | Chamber proxy | `0x7559bBB08ACAE8232823dF9dc6a91c44E5158e5A` |
 
-Load the prover with the book's profile, and read the trees from the book's `deployBlock`.
+Read the trees from the book's `deployBlock`.
 
 ## Load the prover
 
@@ -47,16 +47,15 @@ try {
 
 In a browser, serve `@mistcash/sdk/stark-worker.js` and `@mistcash/sdk/mist-stark.wasm` from a trusted origin over HTTPS or localhost. Pass their URLs as `workerUrl` and `wasmUrl`. Set `webgpu: true` to request acceleration. Both loaders check the WASM digest before compilation. Deploy the JavaScript, worker and WASM together.
 
-## Profiles
+## Profile
 
-A profile fixes the STwo parameters a verifier is keyed on. Pass `profile: 'P128C'` to `loadStarkProver` to prove under the other one. The loaders refuse any other name and any WASM keyed to a different config ID, and `encodeStarkSpend` encodes a proof only for its own profile.
+A profile fixes the STwo parameters a verifier is keyed on. The SDK proves, verifies and encodes under `P100` only. The loaders refuse any other profile name and any WASM keyed to a different config ID. `readStarkState` accepts only a verifier whose config ID and every `profile()` field match `P100`.
 
 | Profile | Blowup | Queries | Query proof of work | Round proof of work | `security_bits` |
 | --- | --- | --- | --- | --- | --- |
-| `P100` (default) | 16 | 19 | 24 | 0, 0 | 100 |
-| `P128C` | 16 | 26 | 24 | 26, 12 | 128 |
+| `P100` | 16 | 19 | 24 | 0, 0 | 100 |
 
-`security_bits` is STwo's conjectured estimate for the FRI query stage. `starkConfigIds` holds each profile's config ID, and `starkProfiles` holds what its verifier's `profile()` returns. `starkMistSpendVerifierAbi` includes the errors of the verifier and its three modules. Combine it with `starkChamberAbi` to decode a rejected `handleZkp` by name.
+`security_bits` is STwo's conjectured estimate for the FRI query stage. `starkConfigIds.P100` holds the config ID, and `starkProfiles.P100` holds what the verifier's `profile()` returns. `starkMistSpendVerifierAbi` includes the errors of the verifier and its three modules. Combine it with `starkChamberAbi` to decode a rejected `handleZkp` by name.
 
 ## Follow a note
 
@@ -73,4 +72,4 @@ With WebGPU off, browsers supporting JSPI and at least four logical CPUs can use
 
 `prover.setup.ms` includes startup and `setup.keyMs` covers key setup in the packaged prover. A proof returns `timing.ms` including local verification, `timing.rounds`, `timing.memoryBytes` and GPU dispatch, transfer and wait counters in `timing.gpu`. The worker populates `timing.phases` for witness construction, proving, encoding, verification and serialisation. Nested phases overlap. Keep timings out of shared logs.
 
-Run `npm run verify` to typecheck, build and test the package. With the matching core checkout, run `npm run stark:check -- --rebuild` and `npm run stark:proofs` to compare the contract ABIs, profiles, vectors and WASM, then verify each profile's real and tampered proofs and reject them under the other profile. Rebuilds require Foundry, Rust nightly-2026-01-15 with the wasm32-unknown-unknown target and Binaryen 132. Set `MIST_CORE` for a different source path. Run `npm run sync:stark` to regenerate these files after changing core. Append `-- --abi-only` for an ABI-only change.
+Run `npm run verify` to typecheck, build and test the package. With the matching core checkout, run `npm run stark:check -- --rebuild` and `npm run stark:proofs` to compare the contract ABIs, profiles, vectors and WASM, then verify the `P100` corpus and reject its tampered proofs and forged statements. Rebuilds require Foundry, Rust nightly-2026-01-15 with the wasm32-unknown-unknown target and Binaryen 132. Set `MIST_CORE` for a different source path. Run `npm run sync:stark` to regenerate these files after changing core. Append `-- --abi-only` for an ABI-only change.

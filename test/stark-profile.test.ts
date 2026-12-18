@@ -1,4 +1,4 @@
-// The STwo profiles the package proves under and the verifier it accepts.
+// The one STwo profile the package proves under, P100, and the verifier it accepts.
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -39,17 +39,16 @@ afterEach(() => {
 });
 
 describe('profiles', () => {
-  it('proves under P100 by default and names P100 and P128C only', () => {
+  it('names P100 only and proves under it by default', () => {
     expect(starkDefaultProfile).toBe('P100');
-    expect(Object.keys(starkConfigIds)).toEqual(['P100', 'P128C']);
-    expect(Object.keys(starkProfiles)).toEqual(['P100', 'P128C']);
+    expect(Object.keys(starkConfigIds)).toEqual(['P100']);
+    expect(Object.keys(starkProfiles)).toEqual(['P100']);
     expect(starkProfiles.P100.pcs.fri.nQueries).toBe(19);
     expect(starkProfiles.P100.interactionPowBits).toBe(0);
     expect(starkProfiles.P100.compositionPowBits).toBe(0);
-    expect(starkProfiles.P128C.interactionPowBits).toBe(26);
   });
 
-  it('pins the WASM manifest to the same profiles', () => {
+  it('pins the WASM manifest to the same profile', () => {
     expect(manifest.defaultProfile).toBe(starkDefaultProfile);
     for (const [name, id] of Object.entries(starkConfigIds)) {
       expect(manifest.profiles[name].configId).toBe(id);
@@ -59,7 +58,7 @@ describe('profiles', () => {
     expect(Object.keys(manifest.profiles)).toEqual(Object.keys(starkConfigIds));
   });
 
-  it('runs a WASM keyed to the same config IDs', async () => {
+  it('runs a WASM keyed to the same config ID', async () => {
     const engine = await runtime(new Uint8Array(readFileSync(new URL('../wasm/mist-stark.wasm', import.meta.url))), false);
     try {
       for (const [profile, id] of Object.entries(starkConfigIds))
@@ -79,12 +78,24 @@ describe('profiles', () => {
     expect(args[0]).toBe(spend('P100').proof);
   });
 
-  it('refuses a proof of another profile', () => {
-    expect(() => encodeStarkSpend(spend('P128C'))).toThrow(/profile/);
-    expect(() => encodeStarkSpend(spend('P100'), 'P128C')).toThrow(/profile/);
+  it('refuses a proof or calldata of another profile', () => {
+    expect(() => encodeStarkSpend(spend('P128C' as Profile))).toThrow(/profile/);
+    expect(() => encodeStarkSpend(spend('P100'), 'P128C' as Profile)).toThrow(/profile/);
+    expect(() => encodeStarkSpend(spend('P128C' as Profile), 'P128C' as Profile)).toThrow(/profile/);
     expect(() => encodeStarkSpend({ ...spend('P100'), profile: 'P128J' as Profile }, 'P128J' as Profile)).toThrow(
       /profile/,
     );
+  });
+
+  it.each(['P128C', 'P128J', 'p100', '', 'toString'])('refuses to load a %j prover before starting a worker', async (profile) => {
+    const start = vi.fn();
+    vi.stubGlobal('Worker', class {
+      constructor() {
+        start();
+      }
+    });
+    await expect(loadStarkProver({ profile: profile as Profile })).rejects.toThrow(/Unsupported STARK profile/);
+    expect(start).not.toHaveBeenCalled();
   });
 
   it('decodes the verifier and module errors', () => {
@@ -104,7 +115,8 @@ describe('profiles', () => {
     }
   });
 
-  it.each(['P100', 'P128C'] as const)('encodes a %s prover\'s proof under its own profile', async (profile) => {
+  it('loads a P100 prover by default and encodes its proof', async () => {
+    const profile = 'P100';
     vi.stubGlobal(
       'Worker',
       class {
@@ -117,8 +129,9 @@ describe('profiles', () => {
         }
       },
     );
-    const prover = await loadStarkProver({ profile });
+    const prover = await loadStarkProver();
     try {
+      expect(prover.profile).toBe('P100');
       const note = { amount: '1' } as SpendRequest['inputs'][0];
       const request = {
         inputs: [note, note],
@@ -173,40 +186,34 @@ describe('readStarkState', () => {
     }),
   } as unknown as StarkProver;
 
-  it('accepts the verifier of the prover profile', async () => {
+  it('accepts the P100 verifier', async () => {
     const state = await readStarkState(chain(starkConfigIds.P100, starkProfiles.P100), prover, chamber, reserve);
     expect(state.verifier).toBe(verifier);
   });
 
-  it('refuses a verifier of another profile', async () => {
+  it('refuses another config ID with the P100 profile', async () => {
     await expect(
-      readStarkState(chain(starkConfigIds.P128C, starkProfiles.P128C), prover, chamber, reserve),
+      readStarkState(chain(toHex(1n, { size: 32 }), starkProfiles.P100), prover, chamber, reserve),
     ).rejects.toThrow(/Wrong verifier profile/);
   });
 
+  const { pcs } = starkProfiles.P100;
   it.each([
+    ['AIR ID', { airId: toHex(1n, { size: 32 }) }],
     ['preprocessed root', { preprocessedRoot: toHex(1n, { size: 32 }) }],
     ['interaction proof of work', { interactionPowBits: 26 }],
     ['composition proof of work', { compositionPowBits: 12 }],
-    ['AIR ID', { airId: starkProfiles.P128C.airId }],
+    ['query proof of work', { pcs: { ...pcs, powBits: 20 } }],
+    ['blowup', { pcs: { ...pcs, fri: { ...pcs.fri, logBlowupFactor: 2 } } }],
+    ['last layer bound', { pcs: { ...pcs, fri: { ...pcs.fri, logLastLayerDegreeBound: 3 } } }],
+    ['query count', { pcs: { ...pcs, fri: { ...pcs.fri, nQueries: 26 } } }],
+    ['fold step', { pcs: { ...pcs, fri: { ...pcs.fri, foldStep: 1 } } }],
+    ['lifting floor', { pcs: { ...pcs, minLiftingLogSize: 1 } }],
   ])('refuses the P100 config ID with another %s', async (_, change) => {
     const profile = { ...starkProfiles.P100, ...change };
     await expect(readStarkState(chain(starkConfigIds.P100, profile), prover, chamber, reserve)).rejects.toThrow(
       /Wrong verifier profile/,
     );
-  });
-
-  it("refuses the P100 profile under another profile's config ID", async () => {
-    await expect(
-      readStarkState(chain(starkConfigIds.P128C, starkProfiles.P100), prover, chamber, reserve),
-    ).rejects.toThrow(/Wrong verifier profile/);
-  });
-
-  it('refuses the P100 config ID with another PCS config', async () => {
-    const pcs = { ...starkProfiles.P100.pcs, fri: { ...starkProfiles.P100.pcs.fri, nQueries: 26 } };
-    await expect(
-      readStarkState(chain(starkConfigIds.P100, { ...starkProfiles.P100, pcs }), prover, chamber, reserve),
-    ).rejects.toThrow(/Wrong verifier profile/);
   });
 });
 
@@ -218,10 +225,8 @@ describe('published books', () => {
     expect(book.chamber).toBe('0x7559bBB08ACAE8232823dF9dc6a91c44E5158e5A');
   });
 
-  it('name a profile this package proves under, with its config ID', () => {
-    for (const book of Object.values(DEPLOYMENTS)) {
-      expect(Object.keys(starkConfigIds)).toContain(book!.profile.name);
-      expect(book!.profile.configId).toBe(starkConfigIds[book!.profile.name as Profile]);
-    }
+  it('name P100 with its config ID', () => {
+    for (const book of Object.values(DEPLOYMENTS))
+      expect(book!.profile).toEqual({ name: 'P100', configId: starkConfigIds.P100 });
   });
 });

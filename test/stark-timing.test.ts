@@ -91,7 +91,7 @@ it('records verifier setup and resets local counters for each WASM call', async 
   const wasm = new Uint8Array(readFileSync(new URL('../wasm/mist-stark.wasm', import.meta.url)));
   const engine = await runtime(wasm, false);
   try {
-    const config = await engine.call({ op: 'config', profile: 'P128C' });
+    const config = await engine.call({ op: 'config', profile: 'P100' });
     expect(config.timing.phases.key).toBeGreaterThanOrEqual(0);
     expect(config.timing.phases.serialize).toBeGreaterThanOrEqual(0);
     config.timing.gpu.merkle.uploadBytes = 42;

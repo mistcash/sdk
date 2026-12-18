@@ -243,8 +243,7 @@ export const starkMistSpendVerifierAbi = parseAbi([
   "error ZeroInverse()"
 ]);
 export const starkConfigIds = {
-  "P100": "0x3c945aaa29c17f616bb95c6ea7928150a7b7de95538ca2fdf22172181d508435",
-  "P128C": "0xb9ed044ebdb838fc4aef8146f6a4acff81ce10fad18bc0f2b87a32c14f9ae8a6"
+  "P100": "0x3c945aaa29c17f616bb95c6ea7928150a7b7de95538ca2fdf22172181d508435"
 } as const;
 export const starkDefaultProfile = "P100" as const;
 /** What each named profile's `MistSpendVerifier.profile()` returns. */
@@ -260,22 +259,6 @@ export const starkProfiles = {
         "logBlowupFactor": 4,
         "logLastLayerDegreeBound": 4,
         "nQueries": 19,
-        "foldStep": 3
-      },
-      "minLiftingLogSize": 0
-    }
-  },
-  "P128C": {
-    "airId": "0xe3b825f6950fef28295b525230a169faa77cd0ca4664bd1d1fa721159f28addb",
-    "preprocessedRoot": "0xd3ca616342347984362ce5582c6c01c126b9b0e9669e5ae78717d280ab14cbcc",
-    "interactionPowBits": 26,
-    "compositionPowBits": 12,
-    "pcs": {
-      "powBits": 24,
-      "fri": {
-        "logBlowupFactor": 4,
-        "logLastLayerDegreeBound": 4,
-        "nQueries": 26,
         "foldStep": 3
       },
       "minLiftingLogSize": 0

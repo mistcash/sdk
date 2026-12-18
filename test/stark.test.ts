@@ -74,6 +74,7 @@ describe('STARK Chamber boundary', () => {
       ).toThrow(/disagree/);
       // @ts-expect-error A proof read from a file can carry the wrong profile.
       expect(() => encodeStarkSpend({ ...proof, profile: 'P128J' })).toThrow(/profile/);
+      // @ts-expect-error The SDK encodes P100 calldata only.
       expect(() => encodeStarkSpend(proof, 'P128C')).toThrow(/profile/);
     }
   });
@@ -135,6 +136,7 @@ describe('STARK Chamber boundary', () => {
       });
       expect(verdict.valid).toBe(false);
       await expect(
+        // @ts-expect-error A proof read from a file can name another profile.
         prover.verify({ profile: 'P128C', codec: 'mist-evm', proof: '0xdead', pi_bytes: p.pi_bytes, public_inputs: p, prove_seconds: 0 }),
       ).rejects.toThrow(/wrong proof profile/);
     } finally {
