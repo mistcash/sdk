@@ -18,6 +18,17 @@ The [Vite React](examples/vite-react/README.md) and [Next.js](examples/nextjs/RE
 
 For network deployments, `npm run deployments` reads the address books under `$MIST_CORE/deployments/stark/`. Rebuild, then use `DEPLOYMENTS[chainId]`. Run `npm run deployments:check` to check the generated addresses. A local run provides its own `book.json`.
 
+## Sepolia
+
+The `P100` stack is live on Sepolia with test assets. `DEPLOYMENTS[11155111]` holds its full book: the reserves, tokens, verifier modules, profile and deployment blocks.
+
+| Contract | Address |
+| --- | --- |
+| `MistSpendVerifier` (`P100`) | `0x32F7403A6490F2F15A072495534CD11926D16875` |
+| Chamber proxy | `0x7559bBB08ACAE8232823dF9dc6a91c44E5158e5A` |
+
+Load the prover with the book's profile, and read the trees from the book's `deployBlock`.
+
 ## Load the prover
 
 ```ts
