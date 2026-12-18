@@ -3,11 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "shield": "tsx --env-file=.env shield.ts",
-    "payouts": "tsx --env-file=.env payouts.ts",
-    "reserve-service": "tsx --env-file=.env reserve-service.ts",
-    "screener": "tsx --env-file=.env screener.ts",
-    "auditor": "tsx --env-file=.env auditor.ts",
+    "start": "tsx payment.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

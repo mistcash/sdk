@@ -1,45 +1,17 @@
-# Node examples
+# A local STwo payment
 
-Server-side scripts on `@mistcash/sdk`, run with `tsx`.
+Run a screened deposit, private transfer and withdrawal on Anvil. The example uses disposable test keys and mock assets. It keeps note openings in memory and discards them on exit.
 
-```bash
+1. In the matching core checkout, run `e2e/run.sh --until deploy --keep`. Copy the run directory printed by the script.
+2. Build the SDK from its root with `npm ci && npm run build`.
+3. In `examples/node`, run the following commands with that directory. After a local SDK rebuild, use `npm ci` in the example to refresh its installed copy.
+
+```sh
 npm install
-cp .env.example .env   # fill in the deployment
+npm run typecheck
+npm start -- /absolute/path/to/core/e2e/out/anvil-YYYYMMDDTHHMMSSZ-XXXXXX
 ```
 
-| Script | Who runs it | What it does |
-| --- | --- | --- |
-| `npm run shield -- 1.5` | a user | Join the reserve, deposit 1.5 tokens into a private note, withdraw them back |
-| `npm run payouts -- user-7 0.4 0xRecipient` | a custodian | A treasury identity pays a user's identity privately; the user withdraws to an address |
-| `npm run reserve-service` | the reserve | HTTP service that approves joins (`GET /manager-key`, `POST /join`) |
-| `npm run screener -- --claim` | the reserve | Become the reserve's deposit screener, then `npm run screener` approves or rejects queued deposits |
-| `npm run auditor` | the reserve | Decrypt members' spends from the Chamber's `PrivateTransfer` events |
+[The script](./payment.ts) reads the local RPC, address book and actor keys from that directory. The reserve admin registers two members directly. A screener approves Alice's deposit of 100 base units. The two members each authorise a spend with a secret, and a relayer submits both proofs. Bob receives 100 units. The script checks receipts, nullifiers, balances and both encrypted audit messages.
 
-`shield` and `payouts` join through the reserve service when
-`RESERVE_SERVICE_URL` is set. Without it they sign the join themselves with
-`PRIVATE_KEY`, which works when that key holds the reserve's USERS
-permission, as the reserve admin of a local deployment does.
-
-With a screener in place, a deposit waits in a queue:
-
-```bash
-npm run screener -- --claim       # this account now screens the reserve
-npm run shield -- 1               # deposit is queued
-npm run screener -- --once        # approve (or reject, for BLOCKED_DEPOSITORS)
-npm run shield -- withdraw 1      # spend the approved note
-npm run shield -- reclaim         # or take back a rejected or undecided deposit
-npm run screener -- --release     # stop screening
-```
-
-## Files
-
-- `lib/chain.ts`: the viem `ChainAdapter`
-- `lib/config.ts`: the deployment and signer from `.env`
-- `lib/identity.ts`: a MIST secret from a wallet signature
-- `lib/custody.ts`: many MIST identities from one server seed
-- `lib/reserve.ts`: the reserve's half of a join, in-process or over HTTP
-- `lib/members.ts`: the reserve service's record of members' key exchanges
-- `lib/wallet-file.ts`: saves notes, key exchanges and key indices to `.data/`
-
-`.data/` holds what spends need and what reads members' spends: back it up
-and keep it private.
+In an application, keep the members' secrets separate, exchange each member's `ukx` privately with the auditor and persist notes and used key indices. Here one process plays all the parts. Stop the disposable Anvil instance when done. Its PID is in `state/anvil_pid`.
