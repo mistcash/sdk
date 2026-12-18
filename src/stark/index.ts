@@ -478,6 +478,7 @@ export async function readStarkState(
   reserve: Address,
   fromBlock = 0n,
 ) {
+  if (!isProfile(prover.profile)) throw Error('Unsupported STARK profile');
   const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
   const base = { address: chamber, abi: starkChamberAbi, blockNumber };
   const [chain, verifier, id, txRoot, stateRoot, userRoot, events] = await Promise.all([

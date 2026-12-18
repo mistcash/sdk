@@ -191,6 +191,16 @@ describe('readStarkState', () => {
     expect(state.verifier).toBe(verifier);
   });
 
+  it('refuses a prover of another profile before reading the chain', async () => {
+    const client = chain(starkConfigIds.P100, starkProfiles.P100);
+    const read = vi.spyOn(client, 'getBlockNumber');
+    for (const profile of ['P128C', 'toString'])
+      await expect(
+        readStarkState(client, { ...prover, profile } as unknown as StarkProver, chamber, reserve),
+      ).rejects.toThrow(/Unsupported STARK profile/);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it('refuses another config ID with the P100 profile', async () => {
     await expect(
       readStarkState(chain(toHex(1n, { size: 32 }), starkProfiles.P100), prover, chamber, reserve),
