@@ -10,7 +10,7 @@ it('exports the documented STwo entry points only', () => {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   expect(pkg.exports['.']).toEqual(pkg.exports['./stark']);
   expect(Object.keys(pkg.exports).sort()).toEqual([
-    '.', './mist-stark.wasm', './package.json', './stark', './stark-gpu.js', './stark-worker.js', './stark.json',
+    '.', './abi', './mist-stark.wasm', './package.json', './stark', './stark-gpu.js', './stark-worker.js', './stark.json',
   ]);
   const docs = readFileSync(join(root, 'README.md'), 'utf8');
   const imports = [...docs.matchAll(/@mistcash\/sdk(\/[\w./-]+?)(?:\?\w+)?['"`]/g)];
@@ -30,7 +30,8 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
       'wasm/mist-stark.wasm', 'wasm/stark.json',
     ]);
     expect(paths.filter((p: string) => p.startsWith('dist/')).sort()).toEqual([
-      'dist/stark-gpu.js', 'dist/stark-runtime.js', 'dist/stark-worker.js', 'dist/stark.d.ts', 'dist/stark.js',
+      'dist/abi.d.ts', 'dist/abi.js', 'dist/stark-gpu.js', 'dist/stark-runtime.js', 'dist/stark-worker.js',
+      'dist/stark.d.ts', 'dist/stark.js',
     ]);
     execFileSync('npm', [
       'install', '--offline', '--no-audit', '--no-fund', '--ignore-scripts',
@@ -41,16 +42,19 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
       import { readFileSync } from 'node:fs';
       import * as sdk from '@mistcash/sdk';
       import * as stark from '@mistcash/sdk/stark';
+      import * as abi from '@mistcash/sdk/abi';
       assert.equal(sdk, stark);
+      for (const name of Object.keys(abi)) assert.equal(name in sdk, false, name);
       const functions = abi => abi.filter(item => item.type === 'function').map(item => item.name);
-      const reserve = functions(sdk.starkReserveAbi);
+      const reserve = functions(abi.starkReserveAbi);
       assert.ok(reserve.includes('withdrawExit') && reserve.includes('addUser') && reserve.includes('setFee') && reserve.includes('setScreener'));
       assert.ok(reserve.includes('grantPermission') && reserve.includes('hasPermission'));
-      const chamber = functions(sdk.starkChamberAbi);
+      const chamber = functions(abi.starkChamberAbi);
       for (const name of ['enableTimelocks', 'proposeUpgrade', 'proposeVerifier', 'getTxArray',
         'transactionsExist', 'nullifiersSpent', 'assetsFromNote', 'approveDeposits', 'publicExit'])
         assert.ok(chamber.includes(name), name);
-      assert.ok(functions(sdk.starkFeeVaultAbi).includes('setFeeWithdrawer'));
+      assert.ok(functions(abi.starkFeeVaultAbi).includes('setFeeWithdrawer'));
+      assert.ok(abi.starkMistSpendVerifierAbi.some(item => item.type === 'error' && item.name === 'OodsNotMatching'));
       const asset = name => readFileSync(new URL(import.meta.resolve('@mistcash/sdk/' + name)));
       assert(asset('stark-worker.js').length > 0);
       assert(asset('stark-gpu.js').length > 0);

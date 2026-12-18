@@ -15,7 +15,8 @@ if (
   throw Error('Expected a STARK manifest naming its default profile and each profile ID');
 if (process.env.npm_lifecycle_event === 'prepack') {
   // The entry and the worker each check the WASM digest. The files they load on first use do not.
-  for (const name of ['stark.js', 'stark.d.ts', 'stark-worker.js', 'stark-runtime.js', 'stark-gpu.js']) {
+  const files = ['stark.js', 'stark.d.ts', 'stark-worker.js', 'stark-runtime.js', 'stark-gpu.js', 'abi.js', 'abi.d.ts'];
+  for (const name of files) {
     const file = new URL('../dist/' + name, import.meta.url);
     const digest = name === 'stark.js' || name === 'stark-worker.js';
     if (!existsSync(file) || (digest && !readFileSync(file).includes(manifest.sha256)))

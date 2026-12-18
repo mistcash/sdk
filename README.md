@@ -1,6 +1,6 @@
 # @mistcash/sdk
 
-Prove and verify MIST payments with STwo under the `P100` profile. Use the generated contract ABIs with viem for deposits, reserve administration and settlement. Use test assets only.
+Prove and verify MIST payments with STwo under the `P100` profile. Import the generated contract ABIs from `@mistcash/sdk/abi` and use them with viem for deposits, reserve administration and settlement. Use test assets only.
 
 ## Run a payment locally
 
@@ -47,7 +47,7 @@ try {
 
 In a browser, serve `@mistcash/sdk/stark-worker.js` and `@mistcash/sdk/mist-stark.wasm` from a trusted origin over HTTPS or localhost. Pass their URLs as `workerUrl` and `wasmUrl`. Set `webgpu: true` to request acceleration, and serve `@mistcash/sdk/stark-gpu.js` beside the worker. Both loaders check the WASM digest before compilation. Deploy the JavaScript, worker, WebGPU module and WASM together.
 
-Importing the package loads the encoders and contract helpers only. `loadStarkProver` loads the prover runtime: inside the worker in a browser, or from `stark-runtime.js` when given a `wasm` buffer. The WebGPU module loads only with `webgpu: true` on a host that has WebGPU. Bundlers that follow `new URL(..., import.meta.url)` pick up these files automatically.
+Importing `@mistcash/sdk` loads the encoders, the profile and the address books. `loadStarkProver` loads the prover runtime: inside the worker in a browser, or from `stark-runtime.js` when given a `wasm` buffer. The WebGPU module loads only with `webgpu: true` on a host that has WebGPU. Bundlers that follow `new URL(..., import.meta.url)` pick up these files automatically.
 
 ## Profile
 
@@ -57,7 +57,7 @@ A profile fixes the STwo parameters a verifier is keyed on. The SDK proves, veri
 | --- | --- | --- | --- | --- | --- |
 | `P100` | 16 | 19 | 24 | 0, 0 | 100 |
 
-`security_bits` is STwo's conjectured estimate for the FRI query stage. `starkConfigIds.P100` holds the config ID, and `starkProfiles.P100` holds what the verifier's `profile()` returns. `starkMistSpendVerifierAbi` includes the errors of the verifier and its three modules. Combine it with `starkChamberAbi` to decode a rejected `handleZkp` by name.
+`security_bits` is STwo's conjectured estimate for the FRI query stage. `starkConfigIds.P100` holds the config ID, and `starkProfiles.P100` holds what the verifier's `profile()` returns. `starkMistSpendVerifierAbi` in `@mistcash/sdk/abi` includes the errors of the verifier and its three modules. Combine it with `starkChamberAbi` to decode a rejected `handleZkp` by name.
 
 ## Follow a note
 

@@ -7,9 +7,9 @@ import {
   encodeStarkPublic,
   encodeStarkSpend,
   loadStarkProver,
-  starkChamberAbi,
   walletOwner,
 } from '../src/stark/index.js';
+import { starkChamberAbi } from '../src/stark/abi.generated.js';
 import type { SpendProof, SpendInputs, SpendRequest } from '../src/stark/index.js';
 
 const vectors = JSON.parse(

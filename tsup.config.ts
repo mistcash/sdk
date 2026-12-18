@@ -18,9 +18,13 @@ const browser = { format: ['esm'], noExternal: [/.*/], splitting: false, platfor
 
 export default defineConfig([
   {
-    entry: { stark: 'src/stark/index.ts', 'stark-runtime': 'src/stark/runtime.ts' },
+    entry: {
+      stark: 'src/stark/index.ts',
+      'stark-runtime': 'src/stark/runtime.ts',
+      abi: 'src/stark/abi.generated.ts',
+    },
     format: ['esm'],
-    dts: { entry: { stark: 'src/stark/index.ts' } },
+    dts: { entry: { stark: 'src/stark/index.ts', abi: 'src/stark/abi.generated.ts' } },
     splitting: false,
     clean: true,
     esbuildPlugins: [lazy],

@@ -12,6 +12,10 @@
       "types": "./dist/stark.d.ts",
       "default": "./dist/stark.js"
     },
+    "./abi": {
+      "types": "./dist/abi.d.ts",
+      "default": "./dist/abi.js"
+    },
     "./package.json": "./package.json",
     "./stark": {
       "types": "./dist/stark.d.ts",

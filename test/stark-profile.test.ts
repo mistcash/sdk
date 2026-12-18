@@ -13,13 +13,15 @@ import {
   encodeStarkSpend,
   loadStarkProver,
   readStarkState,
-  starkChamberAbi,
   starkConfigIds,
   starkDefaultProfile,
   DEPLOYMENTS,
-  starkMistSpendVerifierAbi,
   starkProfiles,
 } from '../src/stark/index.js';
+import * as sdk from '../src/stark/index.js';
+import * as abi from '../src/stark/abi.generated.js';
+import { starkChamberAbi, starkMistSpendVerifierAbi } from '../src/stark/abi.generated.js';
+import { chamberCalls, mistSpendVerifierCalls, reserveCalls } from '../src/stark/bindings.generated.js';
 import type { Address, Hex, PublicClient } from 'viem';
 import type { Profile, SpendInputs, SpendProof, SpendRequest, StarkProver } from '../src/stark/index.js';
 import { sha256 as wasmSha256 } from '../wasm/stark.json';
@@ -97,6 +99,23 @@ describe('profiles', () => {
     });
     await expect(loadStarkProver({ profile: profile as Profile })).rejects.toThrow(/Unsupported STARK profile/);
     expect(start).not.toHaveBeenCalled();
+  });
+
+  it('calls only fragments identical to the full contract ABIs', () => {
+    for (const [calls, full] of [
+      [chamberCalls, abi.starkChamberAbi],
+      [reserveCalls, abi.starkReserveAbi],
+      [mistSpendVerifierCalls, abi.starkMistSpendVerifierAbi],
+    ] as const) {
+      expect(calls.length).toBeGreaterThan(0);
+      for (const item of calls)
+        expect(full.filter((x) => x.type === 'function' && x.name === item.name)).toEqual([item]);
+    }
+    expect(chamberCalls.map((x) => x.name)).toContain('handleZkp');
+  });
+
+  it('keeps the full contract ABIs out of the main entry', () => {
+    for (const name of Object.keys(abi)) expect(sdk).not.toHaveProperty(name);
   });
 
   it('decodes the verifier and module errors', () => {

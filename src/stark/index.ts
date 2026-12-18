@@ -1,16 +1,16 @@
 import { concatHex, encodeFunctionData, isAddress, isHex, padHex, size, toHex, zeroAddress } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
 import {
-  starkChamberAbi,
+  chamberCalls,
+  mistSpendVerifierCalls,
+  reserveCalls,
   starkConfigIds,
   starkDefaultProfile,
-  starkMistSpendVerifierAbi,
   starkProfiles,
-  starkReserveAbi,
-} from './abi.generated.js';
+} from './bindings.generated.js';
 import { sha256 as wasmSha256 } from '../../wasm/stark.json';
 import type { Backend, Timing } from './runtime.js';
-export * from './abi.generated.js';
+export { starkConfigIds, starkDefaultProfile, starkProfiles } from './bindings.generated.js';
 export * from './deployments.generated.js';
 export type { Backend, Timing } from './runtime.js';
 
@@ -161,7 +161,7 @@ function opening(note: ExitNote, caller: Address) {
 export function encodePublicExit(note: ExitNote, caller: Address): Hex {
   const { reserve, asset, gross, blinding } = opening(note, caller);
   return encodeFunctionData({
-    abi: starkChamberAbi,
+    abi: chamberCalls,
     functionName: 'publicExit',
     args: [reserve, asset, gross, blinding],
   });
@@ -190,9 +190,9 @@ export async function quoteStarkWithdrawal(client: PublicClient, chamber: Addres
   withdrawalAddress(chamber);
   const { reserve, asset, gross, capApplies } = withdrawal(request);
   const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
-  const base = { address: reserve, abi: starkReserveAbi, blockNumber };
+  const base = { address: reserve, abi: reserveCalls, blockNumber };
   const [paused, cap, feeBps, denominator, vault] = await Promise.all([
-    client.readContract({ address: chamber, abi: starkChamberAbi, functionName: 'spendsPaused', blockNumber }),
+    client.readContract({ address: chamber, abi: chamberCalls, functionName: 'spendsPaused', blockNumber }),
     client.readContract({ ...base, functionName: 'assetMaxAmount', args: [asset] }),
     client.readContract({ ...base, functionName: 'feeBps' }),
     client.readContract({ ...base, functionName: 'FEE_DENOMINATOR' }),
@@ -276,7 +276,7 @@ export function encodeStarkSpend(file: SpendProof, profile: Profile = starkDefau
     throw Error('Public inputs disagree with pi_bytes');
   if (BigInt(p.nullifier1) === BigInt(p.nullifier2)) throw Error('Duplicate nullifier');
   return encodeFunctionData({
-    abi: starkChamberAbi,
+    abi: chamberCalls,
     functionName: 'handleZkp',
     args: [
       file.proof,
@@ -483,7 +483,7 @@ export async function readStarkState(
 ) {
   if (!isProfile(prover.profile)) throw Error('Unsupported STARK profile');
   const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
-  const base = { address: chamber, abi: starkChamberAbi, blockNumber };
+  const base = { address: chamber, abi: chamberCalls, blockNumber };
   const [chain, verifier, id, txRoot, stateRoot, userRoot, events] = await Promise.all([
     client.getChainId(),
     client.readContract({ ...base, functionName: 'verifier' }),
@@ -492,13 +492,13 @@ export async function readStarkState(
     client.readContract({ ...base, functionName: 'zkStateRoot' }),
     client.readContract({
       address: reserve,
-      abi: starkReserveAbi,
+      abi: reserveCalls,
       functionName: 'registeredUsersRoot',
       blockNumber,
     }),
     client.getLogs({ address: [chamber, reserve], fromBlock, toBlock: blockNumber }),
   ]);
-  const at = { address: verifier, abi: starkMistSpendVerifierAbi, blockNumber } as const;
+  const at = { address: verifier, abi: mistSpendVerifierCalls, blockNumber } as const;
   // The config ID leaves out the preprocessed root and the round proof-of-work bits.
   const [config, profile] = await Promise.all([
     client.readContract({ ...at, functionName: 'configId' }),
