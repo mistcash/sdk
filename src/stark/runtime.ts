@@ -36,14 +36,14 @@ const idle = (): TransferTiming => ({
 });
 
 type Options = {
-  /** Request WebGPU. Its code loads only on a host that has WebGPU. */
-  webgpu?: boolean;
+  /** Requests WebGPU. Called only on a host that has WebGPU and JSPI. */
+  gpu?: () => Promise<typeof import('./gpu.js')>;
   /** Parallel CPU nonce search. Only the browser worker passes it. */
   parallel?: typeof cpuGrinder;
 };
 
 /** Run the WASM whose SHA-256 is `digest`. */
-export async function runtime(source: Uint8Array, digest: string, { webgpu = false, parallel: search }: Options = {}) {
+export async function runtime(source: Uint8Array, digest: string, { gpu: loadGpu, parallel: search }: Options = {}) {
   if (!globalThis.crypto?.subtle) throw Error('STARK prover requires Web Crypto in a secure context');
   // Buffer.slice can alias the caller. Hash and compile the same private snapshot.
   const bytes = Uint8Array.from(source);
@@ -56,11 +56,11 @@ export async function runtime(source: Uint8Array, digest: string, { webgpu = fal
   let gpu: Awaited<ReturnType<typeof createGrinder>> | undefined;
   let io: typeof transfers | undefined;
   let reason: string | undefined;
-  if (webgpu) {
+  if (loadGpu) {
     try {
       if (!jspi.Suspending || !jspi.promising) throw Error('WebAssembly JSPI unavailable');
       if (!globalThis.navigator?.gpu) throw Error('Hardware WebGPU unavailable');
-      const lib = await import('./gpu.js');
+      const lib = await loadGpu();
       gpu = await lib.createGrinder();
       io = lib.transfers;
     } catch (e) {

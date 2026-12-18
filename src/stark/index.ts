@@ -107,6 +107,8 @@ export type Options = {
   webgpu?: boolean;
   wasmUrl?: string | URL;
   workerUrl?: string | URL;
+  /** Where the worker loads `stark-gpu.js` with `webgpu`. Defaults to the file beside this module. */
+  gpuUrl?: string | URL;
   /** For Node and other non-worker hosts. Proving blocks this thread. */
   wasm?: Uint8Array;
 };
@@ -306,7 +308,7 @@ async function transport(opts: Options) {
     // Snapshot the caller's bytes before the first await. The runtime loads on first use.
     const source = Uint8Array.from(opts.wasm);
     const { runtime } = await import('./runtime.js');
-    const local = await runtime(source, wasmSha256, { webgpu: !!opts.webgpu });
+    const local = await runtime(source, wasmSha256, { gpu: opts.webgpu ? () => import('./gpu.js') : undefined });
     let stopped = false;
     let queue = Promise.resolve();
     return {
@@ -331,6 +333,12 @@ async function transport(opts: Options) {
   const url = opts.wasmUrl
     ? new URL(opts.wasmUrl, location.href)
     : new URL('../wasm/mist-stark.wasm', import.meta.url);
+  // Bundlers copy the worker as is, so it imports the WebGPU module from a URL this module resolves.
+  const gpuUrl = !opts.webgpu
+    ? undefined
+    : opts.gpuUrl
+      ? new URL(opts.gpuUrl, location.href)
+      : new URL('./stark-gpu.js', import.meta.url);
   const worker = new Worker(opts.workerUrl ?? new URL('./stark-worker.js', import.meta.url), {
     type: 'module',
   });
@@ -364,7 +372,7 @@ async function transport(opts: Options) {
       }
     });
   try {
-    const init = await send({ op: 'init', url: url.href, webgpu: !!opts.webgpu });
+    const init = await send({ op: 'init', url: url.href, gpuUrl: gpuUrl?.href });
     if (init.wasmSha256 !== wasmSha256) throw Error('STARK worker WASM digest mismatch');
   } catch (e) {
     terminate();

@@ -29,6 +29,6 @@ export default defineConfig([
     clean: true,
     esbuildPlugins: [lazy],
   },
-  { ...browser, entry: { 'stark-worker': 'src/stark/worker.ts' }, esbuildPlugins: [lazy] },
+  { ...browser, entry: { 'stark-worker': 'src/stark/worker.ts' } },
   { ...browser, entry: { 'stark-gpu': 'src/stark/gpu.ts' } },
 ]);

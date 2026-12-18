@@ -13,7 +13,9 @@ function run({ data: { id, request } }: MessageEvent) {
         const response = await fetch(request.url);
         if (!response.ok) throw Error('WASM download failed ' + response.status);
         const bytes = new Uint8Array(await response.arrayBuffer());
-        engine = await runtime(bytes, wasmSha256, { webgpu: request.webgpu, parallel: cpuGrinder });
+        // The page passes the WebGPU module's URL only when it requests WebGPU.
+        const gpu = request.gpuUrl ? () => import(/* @vite-ignore */ request.gpuUrl) : undefined;
+        engine = await runtime(bytes, wasmSha256, { gpu, parallel: cpuGrinder });
         self.postMessage({ id, result: engine.backend(), wasmSha256 });
         return;
       }
