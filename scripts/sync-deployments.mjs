@@ -1,122 +1,67 @@
-#!/usr/bin/env node
-// scripts/sync-deployments.mjs — generate src/deployments.generated.ts from
-// core's published address books.
-// Usage: npm run deployments          (regenerate)
-//        npm run deployments:check    (exit 1 with a diff if the committed file is stale)
-// Source: $MIST_CORE/deployments/<chainId>.json and deployments/stark/<chainId>.json
-// (default: ../core).
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { getAddress, isAddress, isHex, zeroAddress } from 'viem';
 
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getAddress } from 'viem';
+const core = resolve(process.env.MIST_CORE ?? '../core');
+if (!existsSync(join(core, 'contracts/src/verifier/MistSpendVerifier.sol')))
+  throw Error('Point MIST_CORE at a STwo core checkout');
+const dir = join(core, 'deployments/stark');
+const required = ['chamber', 'chamberImplementation', 'verifier', 'feeVault', 'registrar'];
+const addresses = [...required, 'reserve', 'token', 'defaultReserve', 'usdc', 'usdt', 'weth'];
+const modules = ['SpendAirModule', 'StwoFriModule', 'StwoPcsModule'];
+const libraries = ['ReserveDeployer'];
+const fields = [...addresses, 'verifierModules', 'libraries', 'profile', 'deployBlock', 'readyBlock'];
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const CORE = resolve(ROOT, process.env.MIST_CORE ?? '../core');
-const DIR = join(CORE, 'deployments');
-const OUT = join(ROOT, 'src/deployments.generated.ts');
-const CHECK = process.argv.includes('--check');
-
-const CONTRACTS = ['chamber', 'verifier', 'registrar', 'reserve', 'token', 'defaultReserve', 'feeVault', 'usdc', 'usdt', 'weth'];
-const LIBRARIES = ['Poseidon2', 'ReserveDeployer'];
-const STARK_CONTRACTS = [...CONTRACTS, 'chamberImplementation'];
-const STARK_MODULES = ['StwoFriModule', 'StwoPcsModule', 'SpendAirModule'];
-const STARK_BLOCKS = ['deployBlock', 'readyBlock'];
-
-const addressOf = (file) => (value, field) => {
-  if (typeof value !== 'string') throw new Error(`${file}: ${field} is missing`);
+const sameKeys = (value, keys) =>
+  value !== null && typeof value === 'object' && Object.keys(value).sort().join() === [...keys].sort().join();
+const nonzero = (file, name, value) => {
+  if (!isAddress(value) || value === zeroAddress) throw Error(file + ' has invalid ' + name);
   return getAddress(value);
 };
 
-/** One book, checksummed, in a fixed key order; a missing field fails generation. */
-function normalize(file, raw) {
-  const address = addressOf(file);
-  const book = Object.fromEntries(CONTRACTS.map((k) => [k, address(raw[k], k)]));
-  book.libraries = Object.fromEntries(LIBRARIES.map((k) => [k, address(raw.libraries?.[k], `libraries.${k}`)]));
-  return book;
-}
-
-/** One STwo book: the contracts, the verifier's modules, the library and the deployment blocks. */
-function normalizeStark(file, raw) {
-  const address = addressOf(file);
-  const book = Object.fromEntries(STARK_CONTRACTS.map((k) => [k, address(raw[k], k)]));
-  book.verifierModules = Object.fromEntries(
-    STARK_MODULES.map((k) => [k, address(raw.verifierModules?.[k], `verifierModules.${k}`)]),
-  );
-  book.libraries = { ReserveDeployer: address(raw.libraries?.ReserveDeployer, 'libraries.ReserveDeployer') };
-  for (const k of STARK_BLOCKS) {
-    if (!Number.isSafeInteger(raw[k]) || raw[k] < 0) throw new Error(`${file}: ${k} is missing`);
-    book[k] = raw[k];
+const books = {};
+for (const file of existsSync(dir) ? readdirSync(dir).sort() : []) {
+  if (!file.endsWith('.json')) continue;
+  const id = Number(file.slice(0, -5));
+  if (!Number.isSafeInteger(id) || id <= 0 || file !== id + '.json') throw Error('Invalid chain ID in ' + file);
+  const raw = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+  if (!sameKeys(raw, fields)) throw Error('Unexpected deployment fields in ' + file);
+  const book = Object.fromEntries(addresses.map((name) => {
+    const value = raw[name];
+    if (!isAddress(value) || (required.includes(name) && value === zeroAddress))
+      throw Error(file + ' has invalid ' + name);
+    return [name, getAddress(value)];
+  }));
+  for (const [group, names] of [['verifierModules', modules], ['libraries', libraries]]) {
+    if (!sameKeys(raw[group], names)) throw Error(file + ' has invalid ' + group);
+    book[group] = Object.fromEntries(names.map((name) => [name, nonzero(file, group + '.' + name, raw[group][name])]));
   }
-  if (book.readyBlock < book.deployBlock) throw new Error(`${file}: readyBlock precedes deployBlock`);
-  return book;
-}
-
-function readBooks(dir, read) {
-  if (!existsSync(dir)) return [];
-  const files = readdirSync(dir).filter((f) => /^\d+\.json$/.test(f));
-  return files
-    .map((f) => [Number(f.slice(0, -5)), read(f, JSON.parse(readFileSync(join(dir, f), 'utf8')))])
-    .sort(([a], [b]) => a - b);
-}
-
-function renderBooks(name, doc, books) {
-  const lines = [`/** ${doc} */`, `export const ${name} = {`];
-  for (const [chainId, book] of books) {
-    lines.push(`  ${chainId}: ${JSON.stringify(book, null, 2).split('\n').join('\n  ')},`);
+  const { profile } = raw;
+  if (!sameKeys(profile, ['name', 'configId']) || typeof profile.name !== 'string' || !profile.name
+    || !isHex(profile.configId, { strict: true }) || profile.configId.length !== 66)
+    throw Error(file + ' has invalid profile');
+  book.profile = { name: profile.name, configId: profile.configId.toLowerCase() };
+  for (const name of ['deployBlock', 'readyBlock']) {
+    if (!Number.isSafeInteger(raw[name]) || raw[name] < 0) throw Error(file + ' has invalid ' + name);
+    book[name] = raw[name];
   }
-  lines.push('} as const;');
-  return lines;
+  if (book.readyBlock < book.deployBlock) throw Error(file + ' has readyBlock before deployBlock');
+  books[id] = book;
 }
 
-function render(books, starkBooks) {
-  return [
-    '// Code generated by scripts/sync-deployments.mjs. DO NOT EDIT.',
-    '// Regenerate with `npm run deployments`; `npm run deployments:check` fails when this is stale.',
-    '',
-    ...renderBooks('DEPLOYMENTS', 'Published address books, by chain id (`mistcash/core` deployments/<chainId>.json).', books),
-    '',
-    ...renderBooks(
-      'STARK_DEPLOYMENTS',
-      'Published STwo address books, by chain id (`mistcash/core` deployments/stark/<chainId>.json).',
-      starkBooks,
-    ),
-    '',
-  ].join('\n');
-}
-
-function main() {
-  if (!existsSync(DIR)) {
-    console.error(`core deployments not found at ${DIR}`);
-    console.error('Set MIST_CORE to the core checkout, or run from the superrepo layout.');
-    process.exit(1);
-  }
-  const books = readBooks(DIR, normalize);
-  const starkBooks = readBooks(join(DIR, 'stark'), normalizeStark);
-  const text = render(books, starkBooks);
-  const chains = [...books.map(([id]) => id), ...starkBooks.map(([id]) => `stark ${id}`)].join(', ') || 'none';
-
-  if (!CHECK) {
-    writeFileSync(OUT, text);
-    console.log(`Wrote ${relative(ROOT, OUT)} (chains: ${chains}).`);
-    return;
-  }
-  const committed = existsSync(OUT) ? readFileSync(OUT, 'utf8') : '';
-  if (committed === text) {
-    console.log(`Deployments match core (chains: ${chains}).`);
-    return;
-  }
-  const tmp = mkdtempSync(join(tmpdir(), 'mist-deployments-check-'));
-  const fresh = join(tmp, 'deployments.generated.ts');
-  writeFileSync(fresh, text);
-  const rel = relative(ROOT, OUT);
-  const diff = spawnSync('diff', ['-u', '--label', `${rel} (committed)`, '--label', `${rel} (core)`, OUT, fresh], { encoding: 'utf8' });
-  rmSync(tmp, { recursive: true, force: true });
-  process.stdout.write(diff.stdout);
-  console.error(`\n${rel} is stale against core. Run \`npm run deployments\` and review the diff.`);
-  process.exit(1);
-}
-
-main();
+const output = 'src/stark/deployments.generated.ts';
+const union = (names) => names.map((name) => "'" + name + "'").join(' | ');
+const src = `// Generated by scripts/sync-deployments.mjs
+import type { Address, Hex } from 'viem';
+export type AddressBook = Record<${union(addresses)}, Address> & {
+  verifierModules: Record<${union(modules)}, Address>;
+  libraries: Record<${union(libraries)}, Address>;
+  profile: { name: string; configId: Hex };
+  deployBlock: number;
+  readyBlock: number;
+};
+export const DEPLOYMENTS: Readonly<Partial<Record<number, AddressBook>>> = ${JSON.stringify(books, null, 2)};
+`;
+if (!process.argv.includes('--check')) writeFileSync(output, src);
+else if (!existsSync(output) || readFileSync(output, 'utf8') !== src)
+  throw Error(output + ' is stale. Run npm run deployments');

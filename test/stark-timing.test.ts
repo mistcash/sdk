@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { phaseTimer, transfers } from '../src/stark/timing.js';
-import { loadStarkProver, starkConfigIds } from '../src/stark/index.js';
+import { loadStarkProver, starkConfigId } from '../src/stark/index.js';
 import { runtime, wasmSha256 } from '../src/stark/runtime.js';
 
 afterEach(() => {
@@ -87,15 +87,13 @@ it('counts bytes from subarrays and keeps queue wait separate from host copies',
   expect(buffer.unmap).toHaveBeenCalledTimes(2);
 });
 
-it('resets local counters for each WASM call and accepts modules without markers', async () => {
+it('records verifier setup and resets local counters for each WASM call', async () => {
   const wasm = new Uint8Array(readFileSync(new URL('../wasm/mist-stark.wasm', import.meta.url)));
-  const markers = WebAssembly.Module.imports(new WebAssembly.Module(wasm)).some(
-    (i) => i.module === 'mist' && i.name === 'phase',
-  );
   const engine = await runtime(wasm, false);
   try {
     const config = await engine.call({ op: 'config', profile: 'P128C' });
-    expect(typeof config.timing.phases.key === 'number').toBe(markers);
+    expect(config.timing.phases.key).toBeGreaterThanOrEqual(0);
+    expect(config.timing.phases.serialize).toBeGreaterThanOrEqual(0);
     config.timing.gpu.merkle.uploadBytes = 42;
     const identity = await engine.call({ op: 'identity' });
     expect(identity.timing.phases.key).toBeUndefined();
@@ -109,7 +107,7 @@ it('resets local counters for each WASM call and accepts modules without markers
 
 it('retains the profile check when exposing cold worker setup time', async () => {
   const closed = vi.fn();
-  let config = starkConfigIds.P128J as string;
+  let config = '0x' + '00'.repeat(32);
   vi.stubGlobal(
     'Worker',
     class {
@@ -123,7 +121,7 @@ it('retains the profile check when exposing cold worker setup time', async () =>
   );
   await expect(loadStarkProver()).rejects.toThrow('WASM configId mismatch');
   expect(closed).toHaveBeenCalledOnce();
-  config = starkConfigIds.P128C;
+  config = starkConfigId;
   const prover = await loadStarkProver();
   try {
     expect(prover.setup.ms).toBeGreaterThanOrEqual(0);

@@ -2,7 +2,7 @@ name: Release
 
 # Pushing a `vX.Y.Z` tag runs verification, then publishes to npm (with
 # provenance) and cuts a GitHub release. The wasm is tracked in git, and
-# prepack re-checks both sha256s against circuit.json before publishing.
+# prepack checks its SHA-256 against wasm/stark.json before publishing.
 #
 # workflow_dispatch exists to re-run a release for an existing tag (pick the
 # tag in the "Use workflow from" dropdown).
@@ -46,6 +46,7 @@ jobs:
           cache: npm
           registry-url: https://registry.npmjs.org
       - run: npm ci
+      - run: npm run build
 
       - name: Check the tag matches package.json
         run: |

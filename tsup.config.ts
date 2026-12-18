@@ -2,8 +2,8 @@ import { defineConfig } from 'tsup';
 
 export default defineConfig([
   {
-    entry: ['src/index.ts'],
-    format: ['esm', 'cjs'],
+    entry: { stark: 'src/stark/index.ts' },
+    format: ['esm'],
     dts: true,
     clean: true,
   },
@@ -13,17 +13,5 @@ export default defineConfig([
     noExternal: [/.*/],
     splitting: false,
     platform: 'browser',
-  },
-  {
-    entry: {
-      stark: 'src/stark/index.ts',
-      prover: 'src/prover.ts',
-      'prover.node': 'src/prover.node.ts',
-      'prover.webgpu': 'src/prover.webgpu.ts',
-      'prover-worker': 'src/prover-worker.ts',
-    },
-    format: ['esm'],
-    dts: true,
-    splitting: false,
   },
 ]);

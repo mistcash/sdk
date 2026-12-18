@@ -30,8 +30,6 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      # The tracked wasm must be the one circuit.json records (same check as
-      # prepack), so a stale or hand-edited binary fails here, not at publish.
-      - name: Check wasm/ against circuit.json
+      - name: Check WASM against its manifest
         run: node scripts/prepack.mjs
       - run: npm run verify

@@ -1,12 +1,10 @@
-import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
-import { MistProvider } from './mist/MistProvider';
+import { Wallet } from '@mistcash/example-wallet';
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <MistProvider>
-      <App />
-    </MistProvider>
-  </StrictMode>,
+  <Wallet
+    chamber={import.meta.env.VITE_CHAMBER}
+    reserve={import.meta.env.VITE_RESERVE}
+    token={import.meta.env.VITE_TOKEN}
+  />,
 );
