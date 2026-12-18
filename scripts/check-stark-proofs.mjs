@@ -1,36 +1,35 @@
-// Verify the Solidity corpus with the same published WASM entry point that Node clients use.
+// Verify the Solidity P100 corpus with the same published WASM entry point that Node clients use.
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { decodeStarkPublic, encodeStarkSpend, loadStarkProver } from '@mistcash/sdk/stark';
 
 const corpus = resolve(import.meta.dirname, process.env.MIST_CORE ?? '../../core', 'testdata/stwo');
-const { fixtures } = JSON.parse(readFileSync(resolve(corpus, 'spend_fixtures.json')));
+// The most calldata one P100 spend may take.
+const limit = 100000;
 const wasm = readFileSync(new URL(import.meta.resolve('@mistcash/sdk/mist-stark.wasm')));
-const totals = { valid: 0, invalid: 0, mutations: 0 };
 const prover = await loadStarkProver({ wasm });
+const totals = { valid: 0, mutations: 0, forged: 0 };
 try {
+  assert.equal(prover.profile, 'P100');
+  const { fixtures } = JSON.parse(readFileSync(resolve(corpus, 'spend_fixtures_p100.json')));
   for (const f of fixtures) {
-    assert.equal(f.profile, 'P128C', f.name);
+    assert.equal(f.profile, 'P100');
+    assert.equal(f.rust, 'ok', f.name);
     const data = readFileSync(resolve(corpus, f.proof_file));
     assert.equal(data.length, f.proof_length);
     const file = {
-      profile: f.profile,
+      profile: 'P100',
       codec: 'mist-evm',
       proof: '0x' + data.toString('hex'),
       public_inputs: decodeStarkPublic(f.public_inputs),
       pi_bytes: f.public_inputs,
     };
     const verdict = await prover.verify(file);
-    assert.equal(verdict.valid, f.rust === 'ok', f.name + ' ' + verdict.error);
-    if (!verdict.valid) {
-      assert.match(verdict.error, /LogupSum/);
-      totals.invalid++;
-      continue;
-    }
+    assert.equal(verdict.valid, true, f.name + ' ' + verdict.error);
     totals.valid++;
     const calldata = encodeStarkSpend(file);
-    assert.ok((calldata.length - 2) / 2 < 120000);
+    assert.ok((calldata.length - 2) / 2 < limit, f.name + ' calldata');
     for (const region of f.regions) {
       const bad = Buffer.from(data);
       bad[region.end - 1] ^= 1;
@@ -38,12 +37,19 @@ try {
       assert.equal(result.valid, false, f.name + ' / ' + region.name);
       totals.mutations++;
     }
+    // The same proof under a statement with another first nullifier.
+    const pi = Buffer.from(f.public_inputs.slice(2), 'hex');
+    pi[31] ^= 1;
+    const pi_bytes = '0x' + pi.toString('hex');
+    const forged = await prover.verify({ ...file, pi_bytes, public_inputs: decodeStarkPublic(pi_bytes) });
+    assert.equal(forged.valid, false, f.name + ' forged statement');
+    totals.forged++;
     assert.equal((await prover.verify(file)).valid, true);
   }
 } finally {
   prover.terminate();
 }
 assert.equal(totals.valid, 5);
-assert.equal(totals.invalid, 1);
+assert.equal(totals.forged, 5);
 assert.ok(totals.mutations >= 85);
-console.log('STARK proof corpus checked', totals);
+console.log('STARK P100 proof corpus checked', totals);

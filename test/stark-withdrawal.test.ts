@@ -10,10 +10,9 @@ import {
 } from 'viem';
 import {
   quoteStarkWithdrawal,
-  starkChamberAbi,
-  starkReserveAbi,
   walletOwner,
 } from '../src/stark/index.js';
+import { starkChamberAbi, starkReserveAbi } from '../src/stark/abi.generated.js';
 
 const chamber = '0x1111111111111111111111111111111111111111';
 const reserve = '0x2222222222222222222222222222222222222222';

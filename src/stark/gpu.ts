@@ -1,8 +1,8 @@
 declare const GPUBufferUsage: { MAP_READ: number; STORAGE: number; COPY_DST: number; COPY_SRC: number };
+declare const GPUMapMode: { READ: number };
 // Keccak-f[1600] for nonce search and the binary commitment trees. Each GPU invocation
 // owns a complete permutation. Static lane indices let the compiler use registers.
 import { keccak256 } from 'viem';
-import { transfers } from './timing.js';
 
 const rho = [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14];
 const rc = [
@@ -218,4 +218,58 @@ export async function createGrinder() {
       'WebGPU',
     destroy: () => device.destroy(),
   };
+}
+
+export type TransferTiming = {
+  uploadBytes: number;
+  downloadBytes: number;
+  dispatches: number;
+  writeMs: number;
+  waitMs: number;
+  readMs: number;
+};
+
+export function transfers() {
+  const timing: TransferTiming = {
+    uploadBytes: 0,
+    downloadBytes: 0,
+    dispatches: 0,
+    writeMs: 0,
+    waitMs: 0,
+    readMs: 0,
+  };
+  function write(queue: GPUQueue, target: GPUBuffer, data: Uint8Array | Uint32Array) {
+    const start = performance.now();
+    queue.writeBuffer(target, 0, data);
+    timing.uploadBytes += data.byteLength;
+    timing.writeMs += performance.now() - start;
+  }
+
+  // Submit-to-map includes queueing, device work, the staging copy and synchronization.
+  async function read<T>(
+    queue: GPUQueue,
+    commands: GPUCommandBuffer,
+    staging: GPUBuffer,
+    bytes: number,
+    copy: (data: ArrayBuffer) => T,
+  ) {
+    const start = performance.now();
+    queue.submit([commands]);
+    timing.dispatches++;
+    try {
+      await staging.mapAsync(GPUMapMode.READ, 0, bytes);
+    } finally {
+      timing.waitMs += performance.now() - start;
+    }
+    const ready = performance.now();
+    try {
+      const data = staging.getMappedRange(0, bytes);
+      timing.downloadBytes += data.byteLength;
+      return copy(data);
+    } finally {
+      staging.unmap();
+      timing.readMs += performance.now() - ready;
+    }
+  }
+  return { timing, write, read };
 }

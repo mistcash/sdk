@@ -7,9 +7,9 @@ import {
 } from 'viem';
 import { anvil } from 'viem/chains';
 import {
-  encodePublicExit, loadStarkProver, readStarkState, starkChamberAbi, starkReserveAbi, walletOwner,
-  type Note, type Timing,
+  encodePublicExit, loadStarkProver, readStarkState, walletOwner, type Note, type Timing,
 } from '@mistcash/sdk';
+import { starkChamberAbi, starkReserveAbi } from '@mistcash/sdk/abi';
 
 type Config = { chamber?: string; reserve?: string; token?: string };
 

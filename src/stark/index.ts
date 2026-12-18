@@ -1,19 +1,22 @@
 import { concatHex, encodeFunctionData, isAddress, isHex, padHex, size, toHex, zeroAddress } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
 import {
-  starkChamberAbi,
-  starkConfigId,
-  starkMistSpendVerifierAbi,
-  starkReserveAbi,
-} from './abi.generated.js';
-import { runtime, wasmSha256 } from './runtime.js';
+  chamberCalls,
+  mistSpendVerifierCalls,
+  reserveCalls,
+  starkConfigIds,
+  starkDefaultProfile,
+  starkProfiles,
+} from './bindings.generated.js';
+import { sha256 as wasmSha256 } from '../../wasm/stark.json';
 import type { Backend, Timing } from './runtime.js';
-export * from './abi.generated.js';
+export { starkConfigIds, starkDefaultProfile, starkProfiles } from './bindings.generated.js';
 export * from './deployments.generated.js';
 export type { Backend, Timing } from './runtime.js';
 
-const profile = 'P128C' as const;
-export type Profile = typeof profile;
+export type Profile = keyof typeof starkConfigIds;
+const isProfile = (name: unknown): name is Profile =>
+  typeof name === 'string' && Object.prototype.hasOwnProperty.call(starkConfigIds, name);
 export type OwnerKey = { owner: Hex; owner_secret: Hex };
 export type NoteSpec = {
   chamber_id: Hex;
@@ -104,6 +107,8 @@ export type Options = {
   webgpu?: boolean;
   wasmUrl?: string | URL;
   workerUrl?: string | URL;
+  /** Where the worker loads `stark-gpu.js` with `webgpu`. Defaults to the file beside this module. */
+  gpuUrl?: string | URL;
   /** For Node and other non-worker hosts. Proving blocks this thread. */
   wasm?: Uint8Array;
 };
@@ -158,7 +163,7 @@ function opening(note: ExitNote, caller: Address) {
 export function encodePublicExit(note: ExitNote, caller: Address): Hex {
   const { reserve, asset, gross, blinding } = opening(note, caller);
   return encodeFunctionData({
-    abi: starkChamberAbi,
+    abi: chamberCalls,
     functionName: 'publicExit',
     args: [reserve, asset, gross, blinding],
   });
@@ -187,9 +192,9 @@ export async function quoteStarkWithdrawal(client: PublicClient, chamber: Addres
   withdrawalAddress(chamber);
   const { reserve, asset, gross, capApplies } = withdrawal(request);
   const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
-  const base = { address: reserve, abi: starkReserveAbi, blockNumber };
+  const base = { address: reserve, abi: reserveCalls, blockNumber };
   const [paused, cap, feeBps, denominator, vault] = await Promise.all([
-    client.readContract({ address: chamber, abi: starkChamberAbi, functionName: 'spendsPaused', blockNumber }),
+    client.readContract({ address: chamber, abi: chamberCalls, functionName: 'spendsPaused', blockNumber }),
     client.readContract({ ...base, functionName: 'assetMaxAmount', args: [asset] }),
     client.readContract({ ...base, functionName: 'feeBps' }),
     client.readContract({ ...base, functionName: 'FEE_DENOMINATOR' }),
@@ -257,11 +262,12 @@ export function decodeStarkPublic(pi: Hex): SpendInputs {
   return p;
 }
 
-/** Calldata for the typed three-argument Chamber. The profile is fixed independently of the proof file. */
-export function encodeStarkSpend(file: SpendProof): Hex {
+/** Calldata for the typed three-argument Chamber. The caller names the profile independently of the proof file. */
+export function encodeStarkSpend(file: SpendProof, profile: Profile = starkDefaultProfile): Hex {
   const p = file.public_inputs;
   if (
     file.codec !== 'mist-evm' ||
+    !isProfile(profile) ||
     file.profile !== profile ||
     !isHex(file.proof, { strict: true }) ||
     file.proof.length % 2 ||
@@ -272,7 +278,7 @@ export function encodeStarkSpend(file: SpendProof): Hex {
     throw Error('Public inputs disagree with pi_bytes');
   if (BigInt(p.nullifier1) === BigInt(p.nullifier2)) throw Error('Duplicate nullifier');
   return encodeFunctionData({
-    abi: starkChamberAbi,
+    abi: chamberCalls,
     functionName: 'handleZkp',
     args: [
       file.proof,
@@ -299,7 +305,10 @@ export function encodeStarkSpend(file: SpendProof): Hex {
 type Reply = { result: unknown; timing: Timing; wasmSha256?: string };
 async function transport(opts: Options) {
   if (opts.wasm) {
-    const local = await runtime(opts.wasm, !!opts.webgpu);
+    // Snapshot the caller's bytes before the first await. The runtime loads on first use.
+    const source = Uint8Array.from(opts.wasm);
+    const { runtime } = await import('./runtime.js');
+    const local = await runtime(source, wasmSha256, { gpu: opts.webgpu ? () => import('./gpu.js') : undefined });
     let stopped = false;
     let queue = Promise.resolve();
     return {
@@ -324,6 +333,12 @@ async function transport(opts: Options) {
   const url = opts.wasmUrl
     ? new URL(opts.wasmUrl, location.href)
     : new URL('../wasm/mist-stark.wasm', import.meta.url);
+  // Bundlers copy the worker as is, so it imports the WebGPU module from a URL this module resolves.
+  const gpuUrl = !opts.webgpu
+    ? undefined
+    : opts.gpuUrl
+      ? new URL(opts.gpuUrl, location.href)
+      : new URL('./stark-gpu.js', import.meta.url);
   const worker = new Worker(opts.workerUrl ?? new URL('./stark-worker.js', import.meta.url), {
     type: 'module',
   });
@@ -357,7 +372,7 @@ async function transport(opts: Options) {
       }
     });
   try {
-    const init = await send({ op: 'init', url: url.href, webgpu: !!opts.webgpu });
+    const init = await send({ op: 'init', url: url.href, gpuUrl: gpuUrl?.href });
     if (init.wasmSha256 !== wasmSha256) throw Error('STARK worker WASM digest mismatch');
   } catch (e) {
     terminate();
@@ -391,14 +406,15 @@ function wire(logs: Log[]) {
 }
 
 export async function loadStarkProver(opts: Options = {}) {
-  if (opts.profile !== undefined && opts.profile !== profile) throw Error('Unsupported STARK profile');
+  const profile = opts.profile ?? starkDefaultProfile;
+  if (!isProfile(profile)) throw Error('Unsupported STARK profile');
   const start = performance.now();
   const { send, terminate } = await transport(opts);
   let config: Reply;
   const call = async <T>(op: string, params: object = {}) => (await send({ ...params, op })).result as T;
   try {
     config = await send({ op: 'config', profile });
-    if (config.result !== starkConfigId) throw Error('WASM configId mismatch');
+    if (config.result !== starkConfigIds[profile]) throw Error('WASM configId mismatch');
   } catch (e) {
     terminate();
     throw e;
@@ -429,12 +445,41 @@ export async function loadStarkProver(opts: Options = {}) {
       const { result, timing } = await send({ op: 'prove', request: checked(request), profile });
       const proof = result as SpendProof;
       proof.prove_seconds = timing.ms / 1000;
-      const data = encodeStarkSpend(proof);
+      const data = encodeStarkSpend(proof, profile);
       return { proof, data, timing };
     },
   };
 }
 export type StarkProver = Awaited<ReturnType<typeof loadStarkProver>>;
+
+/** `MistSpendVerifier.profile()`. */
+type VerifierProfile = {
+  airId: Hex;
+  preprocessedRoot: Hex;
+  interactionPowBits: number;
+  compositionPowBits: number;
+  pcs: {
+    powBits: number;
+    fri: { logBlowupFactor: number; logLastLayerDegreeBound: number; nQueries: number; foldStep: number };
+    minLiftingLogSize: number;
+  };
+};
+function sameProfile(a: VerifierProfile, b: VerifierProfile) {
+  const flat = (p: VerifierProfile) =>
+    [
+      p.airId.toLowerCase(),
+      p.preprocessedRoot.toLowerCase(),
+      p.interactionPowBits,
+      p.compositionPowBits,
+      p.pcs.powBits,
+      p.pcs.fri.logBlowupFactor,
+      p.pcs.fri.logLastLayerDegreeBound,
+      p.pcs.fri.nQueries,
+      p.pcs.fri.foldStep,
+      p.pcs.minLiftingLogSize,
+    ].join();
+  return flat(a) === flat(b);
+}
 
 /** Reconstruct every tree at one block and compare it to the deployed system. */
 export async function readStarkState(
@@ -444,8 +489,9 @@ export async function readStarkState(
   reserve: Address,
   fromBlock = 0n,
 ) {
+  if (!isProfile(prover.profile)) throw Error('Unsupported STARK profile');
   const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
-  const base = { address: chamber, abi: starkChamberAbi, blockNumber };
+  const base = { address: chamber, abi: chamberCalls, blockNumber };
   const [chain, verifier, id, txRoot, stateRoot, userRoot, events] = await Promise.all([
     client.getChainId(),
     client.readContract({ ...base, functionName: 'verifier' }),
@@ -454,19 +500,20 @@ export async function readStarkState(
     client.readContract({ ...base, functionName: 'zkStateRoot' }),
     client.readContract({
       address: reserve,
-      abi: starkReserveAbi,
+      abi: reserveCalls,
       functionName: 'registeredUsersRoot',
       blockNumber,
     }),
     client.getLogs({ address: [chamber, reserve], fromBlock, toBlock: blockNumber }),
   ]);
-  const config = await client.readContract({
-    address: verifier,
-    abi: starkMistSpendVerifierAbi,
-    functionName: 'configId',
-    blockNumber,
-  });
-  if (config !== starkConfigId) throw Error('Wrong verifier profile');
+  const at = { address: verifier, abi: mistSpendVerifierCalls, blockNumber } as const;
+  // The config ID leaves out the preprocessed root and the round proof-of-work bits.
+  const [config, profile] = await Promise.all([
+    client.readContract({ ...at, functionName: 'configId' }),
+    client.readContract({ ...at, functionName: 'profile' }),
+  ]);
+  if (config !== starkConfigIds[prover.profile] || !sameProfile(profile, starkProfiles[prover.profile]))
+    throw Error('Wrong verifier profile');
   const chamberId = await prover.chamberId(BigInt(chain), chamber);
   if (BigInt(chamberId) !== id) throw Error('Wrong Chamber or chain');
   const logs = events.filter((l) => !l.removed);

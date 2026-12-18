@@ -8,9 +8,8 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { anvil } from 'viem/chains';
-import {
-  loadStarkProver, readStarkState, starkChamberAbi, starkReserveAbi, type Note,
-} from '@mistcash/sdk';
+import { loadStarkProver, readStarkState, type Note } from '@mistcash/sdk';
+import { starkChamberAbi, starkReserveAbi } from '@mistcash/sdk/abi';
 
 // Only use a disposable, local e2e/run.sh --until deploy --keep directory.
 const run = process.argv[2];

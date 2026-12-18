@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { sha256 as wasmSha256 } from '../wasm/stark.json';
 import { runtime } from '../src/stark/runtime.js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cpuGrinder, nonceWorker } from '../src/stark/pow.js';
@@ -186,7 +187,8 @@ it.each([
     },
   });
   vi.stubGlobal('WebAssembly', wa);
-  const engine = await runtime(readFileSync(new URL('../wasm/mist-stark.wasm', import.meta.url)), false, worker);
+  const search = worker ? cpuGrinder : undefined;
+  const engine = await runtime(readFileSync(new URL('../wasm/mist-stark.wasm', import.meta.url)), wasmSha256, { parallel: search });
   const pending = engine.call({ op: 'prove' });
   expect(workers).toHaveLength(parallel ? 2 : 0);
   workers.forEach((child, i) => child.reply(i ? -1n : 5n));

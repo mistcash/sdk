@@ -12,12 +12,17 @@
       "types": "./dist/stark.d.ts",
       "default": "./dist/stark.js"
     },
+    "./abi": {
+      "types": "./dist/abi.d.ts",
+      "default": "./dist/abi.js"
+    },
     "./package.json": "./package.json",
     "./stark": {
       "types": "./dist/stark.d.ts",
       "default": "./dist/stark.js"
     },
     "./mist-stark.wasm": "./wasm/mist-stark.wasm",
+    "./stark-gpu.js": "./dist/stark-gpu.js",
     "./stark-worker.js": "./dist/stark-worker.js",
     "./stark.json": "./wasm/stark.json"
   },

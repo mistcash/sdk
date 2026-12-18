@@ -7,12 +7,19 @@ if (createHash('sha256').update(binary).digest('hex') !== manifest.sha256 || !We
   throw Error('STARK binary missing or stale. Run npm run sync:stark');
 }
 
-if (Object.keys(manifest.configIds).length !== 1 || !/^0x[0-9a-f]{64}$/i.test(manifest.configIds.P128C))
-  throw Error('Expected a P128C-only STARK manifest');
+const profiles = Object.entries(manifest.profiles ?? {});
+if (
+  !manifest.profiles?.[manifest.defaultProfile] ||
+  profiles.some(([, p]) => !['configId', 'airId', 'preprocessedRoot'].every((k) => /^0x[0-9a-f]{64}$/i.test(p[k])))
+)
+  throw Error('Expected a STARK manifest naming its default profile and each profile ID');
 if (process.env.npm_lifecycle_event === 'prepack') {
-  for (const name of ['stark.js', 'stark.d.ts', 'stark-worker.js']) {
+  // The entry and the worker each check the WASM digest. The files they load on first use do not.
+  const files = ['stark.js', 'stark.d.ts', 'stark-worker.js', 'stark-runtime.js', 'stark-gpu.js', 'abi.js', 'abi.d.ts'];
+  for (const name of files) {
     const file = new URL('../dist/' + name, import.meta.url);
-    if (!existsSync(file) || (name.endsWith('.js') && !readFileSync(file).includes(manifest.sha256)))
+    const digest = name === 'stark.js' || name === 'stark-worker.js';
+    if (!existsSync(file) || (digest && !readFileSync(file).includes(manifest.sha256)))
       throw Error('Missing or stale ' + name + '. Run npm run build');
   }
 }

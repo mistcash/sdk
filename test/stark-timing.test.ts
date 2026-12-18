@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
-import { phaseTimer, transfers } from '../src/stark/timing.js';
-import { loadStarkProver, starkConfigId } from '../src/stark/index.js';
-import { runtime, wasmSha256 } from '../src/stark/runtime.js';
+import { transfers } from '../src/stark/gpu.js';
+import { phaseTimer } from '../src/stark/timing.js';
+import { loadStarkProver, starkConfigIds } from '../src/stark/index.js';
+import { sha256 as wasmSha256 } from '../wasm/stark.json';
+import { runtime } from '../src/stark/runtime.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -89,9 +91,9 @@ it('counts bytes from subarrays and keeps queue wait separate from host copies',
 
 it('records verifier setup and resets local counters for each WASM call', async () => {
   const wasm = new Uint8Array(readFileSync(new URL('../wasm/mist-stark.wasm', import.meta.url)));
-  const engine = await runtime(wasm, false);
+  const engine = await runtime(wasm, wasmSha256);
   try {
-    const config = await engine.call({ op: 'config', profile: 'P128C' });
+    const config = await engine.call({ op: 'config', profile: 'P100' });
     expect(config.timing.phases.key).toBeGreaterThanOrEqual(0);
     expect(config.timing.phases.serialize).toBeGreaterThanOrEqual(0);
     config.timing.gpu.merkle.uploadBytes = 42;
@@ -121,7 +123,7 @@ it('retains the profile check when exposing cold worker setup time', async () =>
   );
   await expect(loadStarkProver()).rejects.toThrow('WASM configId mismatch');
   expect(closed).toHaveBeenCalledOnce();
-  config = starkConfigId;
+  config = starkConfigIds.P100;
   const prover = await loadStarkProver();
   try {
     expect(prover.setup.ms).toBeGreaterThanOrEqual(0);
