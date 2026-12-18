@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
@@ -10,7 +10,7 @@ it('exports the documented STwo entry points only', () => {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   expect(pkg.exports['.']).toEqual(pkg.exports['./stark']);
   expect(Object.keys(pkg.exports).sort()).toEqual([
-    '.', './mist-stark.wasm', './package.json', './stark', './stark-worker.js', './stark.json',
+    '.', './mist-stark.wasm', './package.json', './stark', './stark-gpu.js', './stark-worker.js', './stark.json',
   ]);
   const docs = readFileSync(join(root, 'README.md'), 'utf8');
   const imports = [...docs.matchAll(/@mistcash\/sdk(\/[\w./-]+?)(?:\?\w+)?['"`]/g)];
@@ -29,7 +29,9 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
     expect(paths.filter((p: string) => p.startsWith('wasm/')).sort()).toEqual([
       'wasm/mist-stark.wasm', 'wasm/stark.json',
     ]);
-    expect(paths).toContain('dist/stark.d.ts');
+    expect(paths.filter((p: string) => p.startsWith('dist/')).sort()).toEqual([
+      'dist/stark-gpu.js', 'dist/stark-runtime.js', 'dist/stark-worker.js', 'dist/stark.d.ts', 'dist/stark.js',
+    ]);
     execFileSync('npm', [
       'install', '--offline', '--no-audit', '--no-fund', '--ignore-scripts',
       join(root, 'node_modules/viem'), join(dir, filename),
@@ -51,6 +53,7 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
       assert.ok(functions(sdk.starkFeeVaultAbi).includes('setFeeWithdrawer'));
       const asset = name => readFileSync(new URL(import.meta.resolve('@mistcash/sdk/' + name)));
       assert(asset('stark-worker.js').length > 0);
+      assert(asset('stark-gpu.js').length > 0);
       assert.equal(sdk.starkDefaultProfile, 'P100');
       const manifest = JSON.parse(asset('stark.json'));
       assert.equal(manifest.defaultProfile, sdk.starkDefaultProfile);
@@ -72,15 +75,24 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
     const installed = join(dir, 'node_modules/@mistcash/sdk');
     mkdirSync(join(installed, 'scripts'));
     copyFileSync(join(root, 'scripts/prepack.mjs'), join(installed, 'scripts/prepack.mjs'));
+    const prepack = () => execFileSync(process.execPath, ['scripts/prepack.mjs'], {
+      cwd: installed, env: { ...process.env, npm_lifecycle_event: 'prepack' }, stdio: 'pipe',
+    });
     for (const name of ['stark.js', 'stark-worker.js']) {
       const path = join(installed, 'dist', name);
       const original = readFileSync(path);
       writeFileSync(path, '/* stale */');
-      expect(() => execFileSync(process.execPath, ['scripts/prepack.mjs'], {
-        cwd: installed, env: { ...process.env, npm_lifecycle_event: 'prepack' }, stdio: 'pipe',
-      })).toThrow(name);
+      expect(prepack).toThrow(name);
       writeFileSync(path, original);
     }
+    // The files loaded on first use must ship too.
+    for (const name of ['stark-runtime.js', 'stark-gpu.js']) {
+      const path = join(installed, 'dist', name);
+      renameSync(path, path + '.moved');
+      expect(prepack).toThrow(name);
+      renameSync(path + '.moved', path);
+    }
+    prepack();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

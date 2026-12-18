@@ -1,10 +1,7 @@
-import { sha256 as wasmSha256 } from '../../wasm/stark.json';
-import { createGrinder } from './gpu.js';
-import { cpuGrinder } from './pow.js';
-import { phaseTimer, transfers } from './timing.js';
-import type { Phases, TransferTiming } from './timing.js';
-
-export { wasmSha256 };
+import type { createGrinder, TransferTiming, transfers } from './gpu.js';
+import type { cpuGrinder } from './pow.js';
+import { phaseTimer } from './timing.js';
+import type { Phases } from './timing.js';
 
 type Wasm = {
   memory: WebAssembly.Memory;
@@ -29,32 +26,53 @@ export type Timing = {
   backend: Backend;
 };
 
-export async function runtime(source: Uint8Array, webgpu: boolean, worker = false) {
+const idle = (): TransferTiming => ({
+  uploadBytes: 0,
+  downloadBytes: 0,
+  dispatches: 0,
+  writeMs: 0,
+  waitMs: 0,
+  readMs: 0,
+});
+
+type Options = {
+  /** Request WebGPU. Its code loads only on a host that has WebGPU. */
+  webgpu?: boolean;
+  /** Parallel CPU nonce search. Only the browser worker passes it. */
+  parallel?: typeof cpuGrinder;
+};
+
+/** Run the WASM whose SHA-256 is `digest`. */
+export async function runtime(source: Uint8Array, digest: string, { webgpu = false, parallel: search }: Options = {}) {
   if (!globalThis.crypto?.subtle) throw Error('STARK prover requires Web Crypto in a secure context');
   // Buffer.slice can alias the caller. Hash and compile the same private snapshot.
   const bytes = Uint8Array.from(source);
   const hash = await crypto.subtle.digest('SHA-256', bytes);
   const actual = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
-  if (actual !== wasmSha256) throw Error('STARK WASM digest mismatch');
+  if (actual !== digest) throw Error('STARK WASM digest mismatch');
   const module = await WebAssembly.compile(bytes);
 
   const jspi = WebAssembly as unknown as JSPI;
   let gpu: Awaited<ReturnType<typeof createGrinder>> | undefined;
+  let io: typeof transfers | undefined;
   let reason: string | undefined;
   if (webgpu) {
     try {
       if (!jspi.Suspending || !jspi.promising) throw Error('WebAssembly JSPI unavailable');
-      gpu = await createGrinder();
+      if (!globalThis.navigator?.gpu) throw Error('Hardware WebGPU unavailable');
+      const lib = await import('./gpu.js');
+      gpu = await lib.createGrinder();
+      io = lib.transfers;
     } catch (e) {
       reason = String(e);
     }
   }
-  const parallel = worker && !gpu && jspi.Suspending && jspi.promising ? cpuGrinder(module) : undefined;
+  const parallel = search && !gpu && jspi.Suspending && jspi.promising ? search(module) : undefined;
   const backend = (): Backend => (gpu ? { kind: 'webgpu', adapter: gpu.name } : { kind: 'wasm', reason });
   let rounds: Round[];
   let timer: ReturnType<typeof phaseTimer>;
-  let hashes: ReturnType<typeof transfers>;
-  let searches: ReturnType<typeof transfers>;
+  let hashes: ReturnType<typeof transfers> | undefined;
+  let searches: ReturnType<typeof transfers> | undefined;
   let merkle = { layers: 0, parents: 0, ms: 0 };
   let wasm: Wasm;
   function fill(ptr: number, len: number) {
@@ -123,8 +141,8 @@ export async function runtime(source: Uint8Array, webgpu: boolean, worker = fals
   async function call(req: unknown) {
     const start = performance.now();
     rounds = [];
-    hashes = transfers();
-    searches = transfers();
+    hashes = io?.();
+    searches = io?.();
     timer = phaseTimer((ms) => {
       const round = rounds[rounds.length - 1];
       if (round) round.ms = ms;
@@ -143,7 +161,7 @@ export async function runtime(source: Uint8Array, webgpu: boolean, worker = fals
       ms: performance.now() - start,
       rounds,
       phases: timer.finish(),
-      gpu: { merkle: hashes.timing, grind: searches.timing },
+      gpu: { merkle: hashes?.timing ?? idle(), grind: searches?.timing ?? idle() },
       merkle,
       memoryBytes: wasm.memory.buffer.byteLength,
       backend: backend(),

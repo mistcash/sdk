@@ -18,6 +18,7 @@
       "default": "./dist/stark.js"
     },
     "./mist-stark.wasm": "./wasm/mist-stark.wasm",
+    "./stark-gpu.js": "./dist/stark-gpu.js",
     "./stark-worker.js": "./dist/stark-worker.js",
     "./stark.json": "./wasm/stark.json"
   },

@@ -1,5 +1,6 @@
-import { nonceWorker, nonceWorkerName } from './pow.js';
-import { runtime, wasmSha256 } from './runtime.js';
+import { sha256 as wasmSha256 } from '../../wasm/stark.json';
+import { cpuGrinder, nonceWorker, nonceWorkerName } from './pow.js';
+import { runtime } from './runtime.js';
 let engine: Awaited<ReturnType<typeof runtime>> | undefined;
 // A suspended proof still owns the instance's linear memory.
 let queue = Promise.resolve();
@@ -11,7 +12,8 @@ function run({ data: { id, request } }: MessageEvent) {
         if (engine) throw Error('Already initialized');
         const response = await fetch(request.url);
         if (!response.ok) throw Error('WASM download failed ' + response.status);
-        engine = await runtime(new Uint8Array(await response.arrayBuffer()), request.webgpu, true);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        engine = await runtime(bytes, wasmSha256, { webgpu: request.webgpu, parallel: cpuGrinder });
         self.postMessage({ id, result: engine.backend(), wasmSha256 });
         return;
       }

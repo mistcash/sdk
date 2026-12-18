@@ -8,7 +8,7 @@ import {
   starkProfiles,
   starkReserveAbi,
 } from './abi.generated.js';
-import { runtime, wasmSha256 } from './runtime.js';
+import { sha256 as wasmSha256 } from '../../wasm/stark.json';
 import type { Backend, Timing } from './runtime.js';
 export * from './abi.generated.js';
 export * from './deployments.generated.js';
@@ -303,7 +303,10 @@ export function encodeStarkSpend(file: SpendProof, profile: Profile = starkDefau
 type Reply = { result: unknown; timing: Timing; wasmSha256?: string };
 async function transport(opts: Options) {
   if (opts.wasm) {
-    const local = await runtime(opts.wasm, !!opts.webgpu);
+    // Snapshot the caller's bytes before the first await. The runtime loads on first use.
+    const source = Uint8Array.from(opts.wasm);
+    const { runtime } = await import('./runtime.js');
+    const local = await runtime(source, wasmSha256, { webgpu: !!opts.webgpu });
     let stopped = false;
     let queue = Promise.resolve();
     return {

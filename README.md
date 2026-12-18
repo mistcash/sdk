@@ -45,7 +45,9 @@ try {
 }
 ```
 
-In a browser, serve `@mistcash/sdk/stark-worker.js` and `@mistcash/sdk/mist-stark.wasm` from a trusted origin over HTTPS or localhost. Pass their URLs as `workerUrl` and `wasmUrl`. Set `webgpu: true` to request acceleration. Both loaders check the WASM digest before compilation. Deploy the JavaScript, worker and WASM together.
+In a browser, serve `@mistcash/sdk/stark-worker.js` and `@mistcash/sdk/mist-stark.wasm` from a trusted origin over HTTPS or localhost. Pass their URLs as `workerUrl` and `wasmUrl`. Set `webgpu: true` to request acceleration, and serve `@mistcash/sdk/stark-gpu.js` beside the worker. Both loaders check the WASM digest before compilation. Deploy the JavaScript, worker, WebGPU module and WASM together.
+
+Importing the package loads the encoders and contract helpers only. `loadStarkProver` loads the prover runtime: inside the worker in a browser, or from `stark-runtime.js` when given a `wasm` buffer. The WebGPU module loads only with `webgpu: true` on a host that has WebGPU. Bundlers that follow `new URL(..., import.meta.url)` pick up these files automatically.
 
 ## Profile
 

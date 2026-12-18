@@ -22,7 +22,8 @@ import {
 } from '../src/stark/index.js';
 import type { Address, Hex, PublicClient } from 'viem';
 import type { Profile, SpendInputs, SpendProof, SpendRequest, StarkProver } from '../src/stark/index.js';
-import { runtime, wasmSha256 } from '../src/stark/runtime.js';
+import { sha256 as wasmSha256 } from '../wasm/stark.json';
+import { runtime } from '../src/stark/runtime.js';
 
 const vectors = JSON.parse(
   readFileSync(new URL('./stark-vectors.json', import.meta.url), 'utf8'),
@@ -59,7 +60,7 @@ describe('profiles', () => {
   });
 
   it('runs a WASM keyed to the same config ID', async () => {
-    const engine = await runtime(new Uint8Array(readFileSync(new URL('../wasm/mist-stark.wasm', import.meta.url))), false);
+    const engine = await runtime(new Uint8Array(readFileSync(new URL('../wasm/mist-stark.wasm', import.meta.url))), wasmSha256);
     try {
       for (const [profile, id] of Object.entries(starkConfigIds))
         expect((await engine.call({ op: 'config', profile })).result).toBe(id);
