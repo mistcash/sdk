@@ -1,6 +1,6 @@
 # @mistcash/sdk
 
-Prove and verify MIST payments with STwo (P128C). Use the generated contract ABIs with viem for deposits, reserve administration and settlement. Use fresh local deployments and test assets.
+Prove and verify MIST payments with STwo, under the `P100` profile by default. Use the generated contract ABIs with viem for deposits, reserve administration and settlement. Use test assets only.
 
 ## Run a payment locally
 
@@ -36,10 +36,21 @@ try {
 
 In a browser, serve `@mistcash/sdk/stark-worker.js` and `@mistcash/sdk/mist-stark.wasm` from a trusted origin over HTTPS or localhost. Pass their URLs as `workerUrl` and `wasmUrl`. Set `webgpu: true` to request acceleration. Both loaders check the WASM digest before compilation. Deploy the JavaScript, worker and WASM together.
 
+## Profiles
+
+A profile fixes the STwo parameters a verifier is keyed on. Pass `profile: 'P128C'` to `loadStarkProver` to prove under the other one. The loaders refuse any other name and any WASM keyed to a different config ID, and `encodeStarkSpend` encodes a proof only for its own profile.
+
+| Profile | Blowup | Queries | Query proof of work | Round proof of work | `security_bits` |
+| --- | --- | --- | --- | --- | --- |
+| `P100` (default) | 16 | 19 | 24 | 0, 0 | 100 |
+| `P128C` | 16 | 26 | 24 | 26, 12 | 128 |
+
+`security_bits` is STwo's conjectured estimate for the FRI query stage. `starkConfigIds` holds each profile's config ID, and `starkProfiles` holds what its verifier's `profile()` returns. `starkMistSpendVerifierAbi` includes the errors of the verifier and its three modules. Combine it with `starkChamberAbi` to decode a rejected `handleZkp` by name.
+
 ## Follow a note
 
 1. Create a note with `prover.note`. Approve the reserve to pull the asset, then deposit through `starkChamberAbi`. Confirm the amount after fees and wait for `NoteAppended`. For a managed reserve, the admin calls `addUser` using `starkReserveAbi`.
-2. Call `readStarkState` with logs starting at deployment. It checks the verifier configuration, Chamber ID and all three roots at one block. Combine its request fields with your inputs and outputs. Check `prover.preview` before proving. For secret-authorised spends, leave the public owner field at zero.
+2. Call `readStarkState` with logs starting at deployment. It checks the verifier's config ID and full profile, the Chamber ID and all three roots at one block. Combine its request fields with your inputs and outputs. Check `prover.preview` before proving. For secret-authorised spends, leave the public owner field at zero.
 3. Call `prover.prove` and send the returned `data` to the Chamber proxy. The prover verifies the proof locally. Check the receipt and resulting notes before recording settlement.
 4. A wallet or contract can use `encodePublicExit(note, caller)` to withdraw its own full note without a proof. This reveals the opening and pays the caller subject to fees and the spend pause. The asset cap applies to deposits and proof withdrawals. A public exit can open the entire note above that cap. A secret-owned note needs a proof and may become inaccessible after membership removal.
 
@@ -51,4 +62,4 @@ With WebGPU off, browsers supporting JSPI and at least four logical CPUs can use
 
 `prover.setup.ms` includes startup and `setup.keyMs` covers key setup in the packaged prover. A proof returns `timing.ms` including local verification, `timing.rounds`, `timing.memoryBytes` and GPU dispatch, transfer and wait counters in `timing.gpu`. The worker populates `timing.phases` for witness construction, proving, encoding, verification and serialisation. Nested phases overlap. Keep timings out of shared logs.
 
-Run `npm run verify` to typecheck, build and test the package. With the matching core checkout, run `npm run stark:check -- --rebuild` and `npm run stark:proofs` to compare the contract ABIs, verifier parameters, vectors and WASM, then verify real and tampered proofs. Rebuilds require Foundry, Rust nightly-2026-01-15 with the wasm32-unknown-unknown target and Binaryen 132. Set `MIST_CORE` for a different source path. Run `npm run sync:stark` to regenerate these files after changing core. Append `-- --abi-only` for an ABI-only change.
+Run `npm run verify` to typecheck, build and test the package. With the matching core checkout, run `npm run stark:check -- --rebuild` and `npm run stark:proofs` to compare the contract ABIs, profiles, vectors and WASM, then verify each profile's real and tampered proofs and reject them under the other profile. Rebuilds require Foundry, Rust nightly-2026-01-15 with the wasm32-unknown-unknown target and Binaryen 132. Set `MIST_CORE` for a different source path. Run `npm run sync:stark` to regenerate these files after changing core. Append `-- --abi-only` for an ABI-only change.
