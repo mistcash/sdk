@@ -131,6 +131,7 @@ export function walletOwner(wallet: Address): Hex {
 
 type ExitNote = Pick<Note, 'reserve' | 'asset' | 'amount' | 'blinding' | 'owner'>;
 export type StarkWithdrawal =
+  | { kind: 'proofExit'; inputs: SpendInputs }
   | { kind: 'publicExit'; note: ExitNote; caller: Address }
   | {
       kind: 'handleZkp';
@@ -171,7 +172,9 @@ function withdrawal(request: StarkWithdrawal) {
     const { reserve, asset, gross } = opening(request.note, request.caller);
     return { reserve, asset, gross, capApplies: false };
   }
-  if (request.kind !== 'handleZkp') throw Error('Unknown withdrawal method');
+  if (request.kind !== 'handleZkp' && request.kind !== 'proofExit') throw Error('Unknown withdrawal method');
+  if (request.kind === 'proofExit' && !isProofExit(request.inputs))
+    throw Error('Expected a full proof exit');
   const { withdraw_to, withdraw_amount, withdraw_asset, withdraw_reserve } = request.inputs;
   withdrawalAddress(withdraw_to);
   const gross = amount(withdraw_amount);
@@ -180,7 +183,7 @@ function withdrawal(request: StarkWithdrawal) {
     reserve: withdrawalAddress(withdraw_reserve),
     asset: withdrawalAddress(withdraw_asset),
     gross,
-    capApplies: true,
+    capApplies: request.kind === 'handleZkp',
   };
 }
 
@@ -259,7 +262,17 @@ export function decodeStarkPublic(pi: Hex): SpendInputs {
   return p;
 }
 
-/** Calldata for the typed three-argument Chamber. Only a P100 proof can be encoded. */
+/** A proof exit consumes its inputs without creating any notes or recording a message. */
+export function isProofExit(inputs: SpendInputs): boolean {
+  const first = BigInt(word(inputs.new_note1)) === 0n;
+  const second = BigInt(word(inputs.new_note2)) === 0n;
+  if (!first && !second) return false;
+  if (!first || !second || !amount(inputs.withdraw_amount) || inputs.auditor_data !== '0x')
+    throw Error('Invalid proof exit markers or withdrawal');
+  return true;
+}
+
+/** Select the Chamber entry point from the proof-bound public inputs. */
 export function encodeStarkSpend(file: SpendProof): Hex {
   const p = file.public_inputs;
   if (
@@ -274,28 +287,30 @@ export function encodeStarkSpend(file: SpendProof): Hex {
   if (encodeStarkPublic(p).toLowerCase() !== file.pi_bytes.toLowerCase())
     throw Error('Public inputs disagree with pi_bytes');
   if (BigInt(p.nullifier1) === BigInt(p.nullifier2)) throw Error('Duplicate nullifier');
+  const inputs = {
+    nullifier1: BigInt(p.nullifier1),
+    nullifier2: BigInt(p.nullifier2),
+    newNote1: BigInt(p.new_note1),
+    newNote2: BigInt(p.new_note2),
+    transactionsRoot: BigInt(p.transactions_root),
+    stateRoot: BigInt(p.state_root),
+    withdrawAmount: amount(p.withdraw_amount),
+    withdrawAsset: p.withdraw_asset,
+    withdrawReserve: p.withdraw_reserve,
+    withdrawTo: p.withdraw_to,
+    txPayload: BigInt(p.tx_payload),
+    owner: BigInt(p.owner),
+    authDone: p.auth_done === 1,
+  };
+  if (isProofExit(p)) {
+    withdrawalAddress(p.withdraw_reserve);
+    withdrawalAddress(p.withdraw_asset);
+    return encodeFunctionData({ abi: chamberCalls, functionName: 'proofExit', args: [file.proof, inputs] });
+  }
   return encodeFunctionData({
     abi: chamberCalls,
     functionName: 'handleZkp',
-    args: [
-      file.proof,
-      {
-        nullifier1: BigInt(p.nullifier1),
-        nullifier2: BigInt(p.nullifier2),
-        newNote1: BigInt(p.new_note1),
-        newNote2: BigInt(p.new_note2),
-        transactionsRoot: BigInt(p.transactions_root),
-        stateRoot: BigInt(p.state_root),
-        withdrawAmount: amount(p.withdraw_amount),
-        withdrawAsset: p.withdraw_asset,
-        withdrawReserve: p.withdraw_reserve,
-        withdrawTo: p.withdraw_to,
-        txPayload: BigInt(p.tx_payload),
-        owner: BigInt(p.owner),
-        authDone: p.auth_done === 1,
-      },
-      p.auditor_data,
-    ],
+    args: [file.proof, inputs, p.auditor_data],
   });
 }
 

@@ -19,6 +19,7 @@ const nonzero = (file, name, value) => {
   return getAddress(value);
 };
 
+const { profiles } = JSON.parse(readFileSync(new URL('../wasm/stark.json', import.meta.url)));
 const books = {};
 for (const file of existsSync(dir) ? readdirSync(dir).sort() : []) {
   if (!file.endsWith('.json')) continue;
@@ -46,7 +47,7 @@ for (const file of existsSync(dir) ? readdirSync(dir).sort() : []) {
     book[name] = raw[name];
   }
   if (book.readyBlock < book.deployBlock) throw Error(file + ' has readyBlock before deployBlock');
-  books[id] = book;
+  if (book.profile.name === 'P100' && book.profile.configId === profiles.P100.configId) books[id] = book;
 }
 
 const output = 'src/stark/deployments.generated.ts';

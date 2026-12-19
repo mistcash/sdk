@@ -73,6 +73,23 @@ describe('STwo withdrawal quotes', () => {
     expect((await quoteStarkWithdrawal(client, chamber, spend)).net).toBe(19950n);
   });
 
+  it('quotes the full proof exit above the cap with the ordinary fee and pause', async () => {
+    const { client, policy } = provider();
+    const zero = toHex(0n, { size: 32 });
+    const exit = { kind: 'proofExit', inputs: {
+      ...inputs, nullifier1: toHex(1n, { size: 32 }), nullifier2: zero,
+      new_note1: zero, new_note2: zero, transactions_root: zero, state_root: zero,
+      owner: zero, tx_payload: zero, auth_done: 1, auditor_data: '0x',
+    } } as const;
+    policy.assetMaxAmount = 1n;
+    expect(await quoteStarkWithdrawal(client, chamber, exit)).toMatchObject({ capApplies: false, net: 19950n });
+    await expect(quoteStarkWithdrawal(client, chamber, {
+      ...exit, inputs: { ...exit.inputs, new_note1: toHex(2n, { size: 32 }) },
+    })).rejects.toThrow(/exit/);
+    policy.spendsPaused = 1n;
+    await expect(quoteStarkWithdrawal(client, chamber, exit)).rejects.toThrow(/paused/);
+  });
+
   it('checks pauses and fees on both paths, including a fee that rounds down to zero', async () => {
     for (const request of [opening, spend]) {
       const { client, policy } = provider();

@@ -97,6 +97,76 @@ export const chamberCalls = [
     ]
   },
   {
+    "name": "proofExit",
+    "type": "function",
+    "stateMutability": "nonpayable",
+    "inputs": [
+      {
+        "type": "bytes",
+        "name": "proof"
+      },
+      {
+        "type": "tuple",
+        "name": "inputs",
+        "components": [
+          {
+            "type": "uint256",
+            "name": "nullifier1"
+          },
+          {
+            "type": "uint256",
+            "name": "nullifier2"
+          },
+          {
+            "type": "uint256",
+            "name": "newNote1"
+          },
+          {
+            "type": "uint256",
+            "name": "newNote2"
+          },
+          {
+            "type": "uint256",
+            "name": "transactionsRoot"
+          },
+          {
+            "type": "uint256",
+            "name": "stateRoot"
+          },
+          {
+            "type": "uint128",
+            "name": "withdrawAmount"
+          },
+          {
+            "type": "address",
+            "name": "withdrawAsset"
+          },
+          {
+            "type": "address",
+            "name": "withdrawReserve"
+          },
+          {
+            "type": "address",
+            "name": "withdrawTo"
+          },
+          {
+            "type": "uint256",
+            "name": "txPayload"
+          },
+          {
+            "type": "uint256",
+            "name": "owner"
+          },
+          {
+            "type": "bool",
+            "name": "authDone"
+          }
+        ]
+      }
+    ],
+    "outputs": []
+  },
+  {
     "name": "publicExit",
     "type": "function",
     "stateMutability": "nonpayable",
@@ -296,14 +366,14 @@ export const mistSpendVerifierCalls = [
   }
 ] as const;
 export const starkConfigIds = {
-  "P100": "0x3c945aaa29c17f616bb95c6ea7928150a7b7de95538ca2fdf22172181d508435"
+  "P100": "0x7c4239a9561bd9a04ef8b91c816eef40e16dbf90b0f2b97cf5518b46778da77e"
 } as const;
 export const starkDefaultProfile = "P100" as const;
 /** What each named profile's `MistSpendVerifier.profile()` returns. */
 export const starkProfiles = {
   "P100": {
-    "airId": "0xbb189e6fb1e360de76846c19e965002cca86f3cf3ea6b0bb39675293eff71db5",
-    "preprocessedRoot": "0xd3ca616342347984362ce5582c6c01c126b9b0e9669e5ae78717d280ab14cbcc",
+    "airId": "0x6785f8da3e85d42ffa7e2bc8a8bb0686bab1d03685fd57c249b5e0012cfc7485",
+    "preprocessedRoot": "0x674a07f57768aa00bdde57c4618710d048e56a6dcf17f59ef8078dd9936f3543",
     "interactionPowBits": 0,
     "compositionPowBits": 0,
     "pcs": {

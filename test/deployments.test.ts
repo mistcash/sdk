@@ -15,7 +15,7 @@ it('syncs only STwo deployment books, rejects invalid fields and catches drift',
   const file = join(cwd, 'deployments/stark/11155111.json');
   const address = '0x' + 'ab'.repeat(20);
   const module = '0x' + 'cd'.repeat(20);
-  const configId = '0x' + '3c'.repeat(32);
+  const configId = JSON.parse(readFileSync(new URL('../wasm/stark.json', import.meta.url), 'utf8')).profiles.P100.configId;
   const book = {
     chamber: address, chamberImplementation: address, verifier: address, feeVault: address,
     registrar: address, reserve: zeroAddress, token: zeroAddress, defaultReserve: address,
@@ -45,6 +45,11 @@ it('syncs only STwo deployment books, rejects invalid fields and catches drift',
     expect(text).toContain(configId);
     expect(text).toContain('"deployBlock": 10');
     expect(text).toContain('"readyBlock": 12');
+    for (const profile of [{ name: 'P100', configId: '0x' + 'ab'.repeat(32) }, { name: 'other', configId }]) {
+      writeFileSync(file, JSON.stringify({ ...book, profile }));
+      sync();
+      expect(generated()).not.toContain('11155111');
+    }
     const invalid = [
       { extra: address },
       { chamber: 'bogus' },

@@ -2,14 +2,17 @@
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { decodeStarkPublic, encodeStarkSpend, loadStarkProver } from '@mistcash/sdk/stark';
+import { decodeStarkPublic, encodeStarkSpend, isProofExit, loadStarkProver } from '@mistcash/sdk/stark';
+
+import { decodeFunctionData } from 'viem';
+import { starkChamberAbi } from '@mistcash/sdk/abi';
 
 const corpus = resolve(import.meta.dirname, process.env.MIST_CORE ?? '../../core', 'testdata/stwo');
 // The most calldata one P100 spend may take.
 const limit = 100000;
 const wasm = readFileSync(new URL(import.meta.resolve('@mistcash/sdk/mist-stark.wasm')));
 const prover = await loadStarkProver({ wasm });
-const totals = { valid: 0, mutations: 0, changedStatements: 0, rejectedAmounts: 0 };
+const totals = { valid: 0, exits: 0, mutations: 0, changedStatements: 0, rejectedAmounts: 0 };
 try {
   assert.equal(prover.profile, 'P100');
   const { fixtures } = JSON.parse(readFileSync(resolve(corpus, 'spend_fixtures.json')));
@@ -36,6 +39,16 @@ try {
     assert.equal(verdict.valid, true, f.name + ' ' + verdict.error);
     totals.valid++;
     const calldata = encodeStarkSpend(file);
+    const exit = f.name === 'spend_p100_exit';
+    assert.equal(isProofExit(file.public_inputs), exit);
+    const call = decodeFunctionData({ abi: starkChamberAbi, data: calldata });
+    assert.equal(call.functionName, exit ? 'proofExit' : 'handleZkp');
+    if (exit) {
+      assert.equal(call.args[1].newNote1, 0n);
+      assert.equal(call.args[1].newNote2, 0n);
+      assert.ok(call.args[1].withdrawAmount > 0n);
+      totals.exits++;
+    }
     assert.ok((calldata.length - 2) / 2 < limit, f.name + ' calldata');
     for (const region of f.regions) {
       const bad = Buffer.from(data);
@@ -56,8 +69,9 @@ try {
 } finally {
   prover.terminate();
 }
-assert.equal(totals.valid, 5);
+assert.equal(totals.valid, 6);
+assert.equal(totals.exits, 1);
 assert.equal(totals.rejectedAmounts, 1);
-assert.equal(totals.changedStatements, 5);
+assert.equal(totals.changedStatements, 6);
 assert.ok(totals.mutations >= 85);
 console.log('STARK P100 proof corpus checked', totals);

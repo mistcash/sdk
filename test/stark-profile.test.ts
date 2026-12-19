@@ -249,11 +249,8 @@ describe('readStarkState', () => {
 });
 
 describe('published books', () => {
-  it('ship the Sepolia P100 deployment', () => {
-    const book = DEPLOYMENTS[11155111]!;
-    expect(book.profile).toEqual({ name: 'P100', configId: starkConfigIds.P100 });
-    expect(book.verifier).toBe('0x32F7403A6490F2F15A072495534CD11926D16875');
-    expect(book.chamber).toBe('0x7559bBB08ACAE8232823dF9dc6a91c44E5158e5A');
+  it('excludes the earlier Sepolia verifier from proof-exit deployments', () => {
+    expect(DEPLOYMENTS[11155111]?.verifier).not.toBe('0x32F7403A6490F2F15A072495534CD11926D16875');
   });
 
   it('name P100 with its config ID', () => {

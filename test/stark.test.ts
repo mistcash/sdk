@@ -29,6 +29,26 @@ describe('STARK Chamber boundary', () => {
     await expect(loadStarkProver({ wasm: new Uint8Array(), profile: 'P128J' })).rejects.toThrow(/profile/);
   });
 
+  it('routes a full withdrawal to proofExit and rejects ambiguous markers', () => {
+    const zero = toHex(0n, { size: 32 });
+    const inputs: SpendInputs = { ...vectors[1], new_note1: zero, new_note2: zero, auditor_data: '0x' };
+    const encode = (public_inputs: SpendInputs) => encodeStarkSpend({
+      codec: 'mist-evm', profile: 'P100', public_inputs, pi_bytes: encodeStarkPublic(public_inputs),
+      proof: toHex(1n, { size: 80 }), prove_seconds: 0,
+    });
+    const call = decodeFunctionData({ abi: starkChamberAbi, data: encode(inputs) });
+    expect(call.functionName).toBe('proofExit');
+    expect(call.args).toHaveLength(2);
+    expect(call.args?.[1]).toMatchObject({
+      newNote1: 0n, newNote2: 0n, withdrawTo: getAddress(inputs.withdraw_to),
+      withdrawAmount: BigInt(inputs.withdraw_amount), nullifier1: BigInt(inputs.nullifier1),
+    });
+    expect(() => encode({ ...inputs, new_note2: vectors[1].new_note2 })).toThrow(/exit/i);
+    expect(() => encode({ ...inputs, new_note1: vectors[1].new_note1 })).toThrow(/exit/i);
+    expect(() => encode({ ...inputs, auditor_data: vectors[1].auditor_data })).toThrow(/exit/i);
+    expect(() => encode({ ...inputs, withdraw_amount: '0' })).toThrow(/exit/i);
+  });
+
   it('encodes a public exit only for the calling note owner', () => {
     const caller = '0x0000000000000000000000000000000000000001';
     const note = {
@@ -49,6 +69,7 @@ describe('STARK Chamber boundary', () => {
 
   it('matches every public byte and encodes the typed ABI', () => {
     expect(vectors).toHaveLength(4);
+    const calls: string[] = [];
     for (const { pi_bytes, ...p } of vectors) {
       expect(encodeStarkPublic(p)).toBe(pi_bytes);
       expect(encodeStarkPublic(decodeStarkPublic(pi_bytes))).toBe(pi_bytes);
@@ -62,13 +83,19 @@ describe('STARK Chamber boundary', () => {
         prove_seconds: 0,
       };
       const args = decodeFunctionData({ abi: starkChamberAbi, data: encodeStarkSpend(proof) });
-      expect(args.functionName).toBe('handleZkp');
+      calls.push(args.functionName);
       expect(args.args?.[1]).toMatchObject({
         authDone: p.auth_done === 1,
         withdrawAmount: BigInt(p.withdraw_amount),
         txPayload: BigInt(p.tx_payload),
       });
-      expect(args.args?.[2]).toBe(p.auditor_data);
+      if (args.functionName === 'proofExit') {
+        expect(args.args).toHaveLength(2);
+        expect(p.auditor_data).toBe('0x');
+        expect(BigInt(p.new_note1) | BigInt(p.new_note2)).toBe(0n);
+      } else {
+        expect(args.args?.[2]).toBe(p.auditor_data);
+      }
       expect(() =>
         encodeStarkSpend({ ...proof, public_inputs: { ...p, auth_done: p.auth_done ? 0 : 1 } }),
       ).toThrow(/disagree/);
@@ -77,6 +104,7 @@ describe('STARK Chamber boundary', () => {
       // @ts-expect-error The SDK encodes P100 calldata only.
       expect(() => encodeStarkSpend(proof, 'P128C')).toThrow(/profile/);
     }
+    expect(calls).toEqual(['handleZkp', 'handleZkp', 'handleZkp', 'proofExit']);
   });
   it('rejects noncanonical address and authorization padding when decoding', () => {
     const pi = vectors[0].pi_bytes;
