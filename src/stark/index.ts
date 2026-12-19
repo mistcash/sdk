@@ -14,9 +14,7 @@ export { starkConfigIds, starkDefaultProfile, starkProfiles } from './bindings.g
 export * from './deployments.generated.js';
 export type { Backend, Timing } from './runtime.js';
 
-export type Profile = keyof typeof starkConfigIds;
-const isProfile = (name: unknown): name is Profile =>
-  typeof name === 'string' && Object.prototype.hasOwnProperty.call(starkConfigIds, name);
+export type Profile = typeof starkDefaultProfile;
 export type OwnerKey = { owner: Hex; owner_secret: Hex };
 export type NoteSpec = {
   chamber_id: Hex;
@@ -103,7 +101,6 @@ export type AuditReport = {
   }>;
 };
 export type Options = {
-  profile?: Profile;
   webgpu?: boolean;
   wasmUrl?: string | URL;
   workerUrl?: string | URL;
@@ -262,13 +259,13 @@ export function decodeStarkPublic(pi: Hex): SpendInputs {
   return p;
 }
 
-/** Calldata for the typed three-argument Chamber. The caller names the profile independently of the proof file. */
-export function encodeStarkSpend(file: SpendProof, profile: Profile = starkDefaultProfile): Hex {
+/** Calldata for the typed three-argument Chamber. Only a P100 proof can be encoded. */
+export function encodeStarkSpend(file: SpendProof): Hex {
   const p = file.public_inputs;
   if (
     file.codec !== 'mist-evm' ||
-    !isProfile(profile) ||
-    file.profile !== profile ||
+    arguments.length !== 1 ||
+    file.profile !== starkDefaultProfile ||
     !isHex(file.proof, { strict: true }) ||
     file.proof.length % 2 ||
     size(file.proof) < 80
@@ -406,8 +403,8 @@ function wire(logs: Log[]) {
 }
 
 export async function loadStarkProver(opts: Options = {}) {
-  const profile = opts.profile ?? starkDefaultProfile;
-  if (!isProfile(profile)) throw Error('Unsupported STARK profile');
+  if ('profile' in opts) throw Error('Unsupported STARK profile option');
+  const profile = starkDefaultProfile;
   const start = performance.now();
   const { send, terminate } = await transport(opts);
   let config: Reply;
@@ -445,7 +442,7 @@ export async function loadStarkProver(opts: Options = {}) {
       const { result, timing } = await send({ op: 'prove', request: checked(request), profile });
       const proof = result as SpendProof;
       proof.prove_seconds = timing.ms / 1000;
-      const data = encodeStarkSpend(proof, profile);
+      const data = encodeStarkSpend(proof);
       return { proof, data, timing };
     },
   };
@@ -489,7 +486,7 @@ export async function readStarkState(
   reserve: Address,
   fromBlock = 0n,
 ) {
-  if (!isProfile(prover.profile)) throw Error('Unsupported STARK profile');
+  if (prover.profile !== starkDefaultProfile) throw Error('Unsupported STARK profile');
   const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
   const base = { address: chamber, abi: chamberCalls, blockNumber };
   const [chain, verifier, id, txRoot, stateRoot, userRoot, events] = await Promise.all([
@@ -512,7 +509,7 @@ export async function readStarkState(
     client.readContract({ ...at, functionName: 'configId' }),
     client.readContract({ ...at, functionName: 'profile' }),
   ]);
-  if (config !== starkConfigIds[prover.profile] || !sameProfile(profile, starkProfiles[prover.profile]))
+  if (config !== starkConfigIds[starkDefaultProfile] || !sameProfile(profile, starkProfiles[starkDefaultProfile]))
     throw Error('Wrong verifier profile');
   const chamberId = await prover.chamberId(BigInt(chain), chamber);
   if (BigInt(chamberId) !== id) throw Error('Wrong Chamber or chain');
