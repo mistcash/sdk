@@ -15,6 +15,28 @@ const prover = await loadStarkProver({ wasm });
 const totals = { valid: 0, exits: 0, mutations: 0, changedStatements: 0, rejectedAmounts: 0 };
 try {
   assert.equal(prover.profile, 'P100');
+  // The full exit still uses the current users tree, but needs no messaging credentials.
+  const { scenarios } = JSON.parse(readFileSync(resolve(corpus, 'protocol_vectors.json')));
+  const v = scenarios.find((s) => s.name === 'wallet_full_withdraw');
+  assert.ok(v.users.length);
+  const request = {
+    inputs: v.inputs.map(({ amount, blinding, owner }) => ({
+      amount, blinding, owner, chamber_id: v.chamber_id, reserve: v.reserve, asset: v.token,
+    })),
+    outputs: v.outputs.map(({ amount, owner_commitment }) => ({ amount, owner_commitment })),
+    auth_done: false,
+    withdraw_to: v.public_inputs.withdraw_to,
+    tx_leaves: v.inputs.map((i) => i.note),
+    zkstate_leaves: [v.zkstate_leaf],
+    reserve_config: v.reserve_config,
+    users_leaves: v.users.map((u) => u.leaf),
+  };
+  const preview = await prover.preview(request);
+  assert.ok(isProofExit(preview));
+  assert.equal(preview.withdraw_amount, v.public_inputs.withdraw_amount);
+  const change = { ...request, outputs: [{ ...request.outputs[0], amount: '1' }, request.outputs[1]] };
+  assert.throws(() => prover.preview(change), /key_index/);
+
   const { fixtures } = JSON.parse(readFileSync(resolve(corpus, 'spend_fixtures.json')));
   for (const f of fixtures) {
     assert.equal(f.profile, 'P100');

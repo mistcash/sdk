@@ -397,7 +397,9 @@ function checked(request: SpendRequest) {
   if (request.withdraw_to !== undefined && request.withdraw_to !== zeroAddress)
     withdrawalAddress(request.withdraw_to);
   for (const note of [...request.inputs, ...request.outputs]) amount(note.amount);
-  if (request.users_leaves?.length && (!request.ukx || request.key_index === undefined))
+  const fullExit = request.outputs.every((output) => output.amount === '0') &&
+    request.inputs.some((input) => input.amount !== '0');
+  if (!fullExit && request.users_leaves?.length && (!request.ukx || request.key_index === undefined))
     throw Error('Messaging requires a fresh key_index and ukx');
   if (
     request.key_index !== undefined &&
