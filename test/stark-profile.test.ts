@@ -81,23 +81,24 @@ describe('profiles', () => {
     expect(args[0]).toBe(spend('P100').proof);
   });
 
-  it('refuses a proof or calldata of another profile', () => {
+  it('refuses another proof profile and removed encoder options', () => {
     expect(() => encodeStarkSpend(spend('P128C' as Profile))).toThrow(/profile/);
-    expect(() => encodeStarkSpend(spend('P100'), 'P128C' as Profile)).toThrow(/profile/);
-    expect(() => encodeStarkSpend(spend('P128C' as Profile), 'P128C' as Profile)).toThrow(/profile/);
-    expect(() => encodeStarkSpend({ ...spend('P100'), profile: 'P128J' as Profile }, 'P128J' as Profile)).toThrow(
-      /profile/,
-    );
+    // @ts-expect-error Encoding takes a proof only, even for P100.
+    expect(() => encodeStarkSpend(spend('P100'), 'P100')).toThrow(/profile/);
+    // @ts-expect-error An extra argument cannot override the proof profile.
+    expect(() => encodeStarkSpend(spend('P128C' as Profile), 'P128C')).toThrow(/profile/);
+    expect(() => encodeStarkSpend({ ...spend('P100'), profile: 'P128J' as Profile })).toThrow(/profile/);
   });
 
-  it.each(['P128C', 'P128J', 'p100', '', 'toString'])('refuses to load a %j prover before starting a worker', async (profile) => {
+  it.each(['P100', 'P128C', 'P128J', 'p100', '', 'toString'])('refuses a profile option (%j) before starting a worker', async (profile) => {
     const start = vi.fn();
     vi.stubGlobal('Worker', class {
       constructor() {
         start();
       }
     });
-    await expect(loadStarkProver({ profile: profile as Profile })).rejects.toThrow(/Unsupported STARK profile/);
+    // @ts-expect-error The prover has no selectable profile.
+    await expect(loadStarkProver({ profile })).rejects.toThrow(/Unsupported STARK profile/);
     expect(start).not.toHaveBeenCalled();
   });
 

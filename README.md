@@ -51,7 +51,7 @@ Importing `@mistcash/sdk` loads the encoders, the profile and the address books.
 
 ## Profile
 
-A profile fixes the STwo parameters a verifier is keyed on. The SDK proves, verifies and encodes under `P100` only. The loaders refuse any other profile name and any WASM keyed to a different config ID. `readStarkState` accepts only a verifier whose config ID and every `profile()` field match `P100`.
+A profile fixes the STwo parameters a verifier is keyed on. The SDK proves, verifies and encodes under `P100` only. Call `loadStarkProver(options)` without a profile option and `encodeStarkSpend(proof)` with the proof alone. Both reject profile overrides. The loader checks the WASM config ID. `readStarkState` accepts only a verifier whose config ID and every `profile()` field match `P100`.
 
 | Profile | Blowup | Queries | Query proof of work | Round proof of work | `security_bits` |
 | --- | --- | --- | --- | --- | --- |

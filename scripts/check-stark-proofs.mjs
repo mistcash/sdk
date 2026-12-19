@@ -9,13 +9,13 @@ const corpus = resolve(import.meta.dirname, process.env.MIST_CORE ?? '../../core
 const limit = 100000;
 const wasm = readFileSync(new URL(import.meta.resolve('@mistcash/sdk/mist-stark.wasm')));
 const prover = await loadStarkProver({ wasm });
-const totals = { valid: 0, mutations: 0, forged: 0 };
+const totals = { valid: 0, mutations: 0, changedStatements: 0, rejectedAmounts: 0 };
 try {
   assert.equal(prover.profile, 'P100');
-  const { fixtures } = JSON.parse(readFileSync(resolve(corpus, 'spend_fixtures_p100.json')));
+  const { fixtures } = JSON.parse(readFileSync(resolve(corpus, 'spend_fixtures.json')));
   for (const f of fixtures) {
     assert.equal(f.profile, 'P100');
-    assert.equal(f.rust, 'ok', f.name);
+    assert.ok(['ok', 'LogupSum'].includes(f.rust), f.name);
     const data = readFileSync(resolve(corpus, f.proof_file));
     assert.equal(data.length, f.proof_length);
     const file = {
@@ -26,6 +26,13 @@ try {
       pi_bytes: f.public_inputs,
     };
     const verdict = await prover.verify(file);
+    if (f.rust === 'LogupSum') {
+      assert.equal(f.name, 'spend_p100_forged_amount');
+      assert.equal(verdict.valid, false);
+      assert.equal(verdict.error, f.rust);
+      totals.rejectedAmounts++;
+      continue;
+    }
     assert.equal(verdict.valid, true, f.name + ' ' + verdict.error);
     totals.valid++;
     const calldata = encodeStarkSpend(file);
@@ -43,13 +50,14 @@ try {
     const pi_bytes = '0x' + pi.toString('hex');
     const forged = await prover.verify({ ...file, pi_bytes, public_inputs: decodeStarkPublic(pi_bytes) });
     assert.equal(forged.valid, false, f.name + ' forged statement');
-    totals.forged++;
+    totals.changedStatements++;
     assert.equal((await prover.verify(file)).valid, true);
   }
 } finally {
   prover.terminate();
 }
 assert.equal(totals.valid, 5);
-assert.equal(totals.forged, 5);
+assert.equal(totals.rejectedAmounts, 1);
+assert.equal(totals.changedStatements, 5);
 assert.ok(totals.mutations >= 85);
 console.log('STARK P100 proof corpus checked', totals);
