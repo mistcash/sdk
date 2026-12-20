@@ -61,26 +61,30 @@ A profile fixes the STwo parameters a verifier is keyed on. The SDK proves, veri
 
 ## Choose how to spend
 
-The Chamber owner sets `registrationRequired` in the final argument of `registerReserve`. The flag stays fixed when users join or leave. Use `...state.request` from `readStarkState` to pass `registration_required` and the complete `users_leaves` to both `prover.preview` and `prover.prove`.
+The Chamber owner sets the initial `registrationRequired` flag in `registerReserve`. The reserve admin can change it with `setRegistrationRequired(bool)`. Refresh `readStarkState` after a policy change and pass `...state.request` to both `prover.preview` and `prover.prove`. The request includes the current `registration_required` flag and the complete `users_leaves` even when registration is disabled.
 
-| Reserve policy | Request fields | What the proof publishes in `auditor_data` |
+| Reserve policy | Request fields | What the proof publishes |
 | --- | --- | --- |
-| Either | A nonzero `ukx` and a fresh `key_index` from 0 to 255 | A transaction identifier and the encrypted output details |
-| Optional | Omit both key fields | Empty data, even with registered users |
-| Required | Omit both key fields and set `public_spend: true` | A zero identifier followed by the output owner commitments, amounts and asset in plaintext |
+| Disabled | Omit both key fields | Empty `auditor_data` |
+| Required, with a registered key | A nonzero `ukx` and a fresh `key_index` from 0 to 255 | A transaction identifier and encrypted output details |
+| Required, without a key | Omit both key fields and set `public_spend: true` | The sender, recipient addresses, output amounts and asset |
 
-The prover builds the Merkle path for the supplied key and input owner. Both inputs must belong to that owner. A missing key leaf or incomplete key pair stops the spend. Never reuse a key index with the same `ukx`.
+The prover builds the Merkle path for the supplied key and input owner. Both inputs must belong to that owner. A disabled reserve, missing key leaf or incomplete key pair stops a keyed spend. Never reuse a key index with the same `ukx`.
 
-For a public spend, create every real input with `prover.note({ ...spec, blinding: zeroHash })` using `zeroHash` from viem. Leave the dummy's blinding random. An existing note's blinding cannot change. A zero blinding lets anyone link the note to its spend, even if the holder later uses a registered key. Repeating the same owner, amount, asset and custody with zero blinding creates an identical note. Use a fresh owner for each such payment.
+### Public spends
+
+Confirm the disclosure before setting `public_spend: true`. Both inputs must have the same owner, including a dummy. Existing input notes keep their blindings. The zero transaction mask leaves the message in plaintext. The proof publishes the sender's wallet address or MIST Address even for secret-authorised spends.
+
+For each positive output, supply `owner` and `blinding` alongside `owner_commitment` and `amount`. The prover checks that the opening matches the commitment. Pass a note from `prover.note` or obtain the opening from the recipient. Never request the recipient's owner secret. A zero-amount output only needs its commitment and amount. The prover rejects a positive output already present in the supplied transaction history.
+
+The 152 bytes of `auditor_data` carry a zero identifier followed by both output owners, both amounts and the asset. A dummy recipient is zero. The Chamber emits `PublicTransfer` with the sender and the 120-byte message. Note blindings and owner secrets stay private.
 
 ## Follow a note
 
-1. Create a note with `prover.note`. Approve the reserve to pull the asset, then deposit through `starkChamberAbi`. Confirm the amount after fees and wait for `NoteAppended`. For a managed reserve, the admin calls `addUser` using `starkReserveAbi`.
-2. Call `readStarkState` with logs starting at deployment. It checks the verifier's config ID and full profile, the Chamber ID, the reserve registration flag and all three roots at one block. Combine its request fields with your inputs and outputs. Check `prover.preview` before proving. For secret-authorised spends, leave the public owner field at zero.
+1. Create a note with `prover.note`. Approve the reserve to pull the asset, then deposit through `starkChamberAbi`. Confirm the amount after fees and wait for `NoteAppended`. For a registered spend, an authorised registrar calls `addUser` using `starkReserveAbi`.
+2. Call `readStarkState` with logs starting at deployment. It checks the verifier's config ID and full profile, the Chamber ID, the reserve registration flag and all three roots at one block. Combine its request fields with your inputs and outputs. Check `prover.preview` before proving. Review the public owner and auditor data before authorising the spend.
 3. Call `prover.prove` and send the returned `data` to the Chamber proxy. The prover verifies the proof locally. Check the receipt and resulting notes before recording settlement.
-4. A wallet or contract can use `encodePublicExit(note, caller)` to withdraw its own full note without a proof. This reveals the opening and pays the caller subject to fees and the spend pause. The asset cap applies to deposits and proof withdrawals. A public exit can open the entire note above that cap. A blinded secret-owned note at a required reserve needs a registered key and may become inaccessible after removal.
-
-Call `quoteStarkWithdrawal(client, chamber, { kind: 'handleZkp', inputs: preview })` or pass `{ kind: 'publicExit', note, caller }` to check the pause, cap and fee at one block. Check `quote.net` before sending. The fee can change before settlement. A quote neither verifies the note nor guarantees a payout. Sending or simulating public exit calldata reveals the opening.
+4. Withdraw through `handleZkp` with a proof. Call `quoteStarkWithdrawal(client, chamber, { kind: 'handleZkp', inputs: preview })` to check the pause, cap and fee at one block. Check `quote.net` before sending. The fee can change before settlement. A quote neither verifies the note nor guarantees a payout.
 
 ## Local performance and verification
 

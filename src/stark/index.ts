@@ -31,7 +31,11 @@ export type Note = Required<NoteSpec> & {
   note: Hex;
   nullifier: Hex;
 };
-export type Output = Pick<Note, 'owner_commitment' | 'amount'>;
+export type Output = Pick<Note, 'owner_commitment' | 'amount'> & {
+  /** Required together for every positive public output. Only the owner is published. */
+  owner?: Hex;
+  blinding?: Hex;
+};
 export type SpendRequest = {
   inputs: [Note, Note];
   outputs: [Output, Output];
@@ -43,7 +47,7 @@ export type SpendRequest = {
   reserve_config: Hex;
   /** Reserve policy from readStarkState, independent of users_leaves. */
   registration_required: boolean;
-  /** Publish output commitments, amounts and asset when spending zero-blinded inputs without a key. */
+  /** Publish the sender, recipients, amounts and asset on a required reserve without a key. */
   public_spend?: boolean;
   users_leaves?: Hex[];
   ukx?: Hex;
@@ -140,13 +144,10 @@ export function walletOwner(wallet: Address): Hex {
   return padHex(wallet, { size: 32 });
 }
 
-type ExitNote = Pick<Note, 'reserve' | 'asset' | 'amount' | 'blinding' | 'owner'>;
-export type StarkWithdrawal =
-  | { kind: 'publicExit'; note: ExitNote; caller: Address }
-  | {
-      kind: 'handleZkp';
-      inputs: Pick<SpendInputs, 'withdraw_reserve' | 'withdraw_asset' | 'withdraw_amount' | 'withdraw_to'>;
-    };
+export type StarkWithdrawal = {
+  kind: 'handleZkp';
+  inputs: Pick<SpendInputs, 'withdraw_reserve' | 'withdraw_asset' | 'withdraw_amount' | 'withdraw_to'>;
+};
 
 function withdrawalAddress(value: Address) {
   if (typeof value !== 'string' || !isAddress(value) || value === zeroAddress)
@@ -154,34 +155,7 @@ function withdrawalAddress(value: Address) {
   return value;
 }
 
-function opening(note: ExitNote, caller: Address) {
-  if (caller === zeroAddress || walletOwner(caller).toLowerCase() !== word(note.owner).toLowerCase())
-    throw Error('Public exit requires the note owner to call');
-  const gross = amount(note.amount);
-  if (!gross) throw Error('Cannot exit an empty note');
-  return {
-    reserve: withdrawalAddress(note.reserve),
-    asset: withdrawalAddress(note.asset),
-    gross,
-    blinding: word(note.blinding),
-  };
-}
-
-/** Reveal a wallet-owned note opening to withdraw to the calling wallet or contract. */
-export function encodePublicExit(note: ExitNote, caller: Address): Hex {
-  const { reserve, asset, gross, blinding } = opening(note, caller);
-  return encodeFunctionData({
-    abi: chamberCalls,
-    functionName: 'publicExit',
-    args: [reserve, asset, gross, blinding],
-  });
-}
-
 function withdrawal(request: StarkWithdrawal) {
-  if (request.kind === 'publicExit') {
-    const { reserve, asset, gross } = opening(request.note, request.caller);
-    return { reserve, asset, gross, capApplies: false };
-  }
   if (request.kind !== 'handleZkp') throw Error('Unknown withdrawal method');
   const { withdraw_to, withdraw_amount, withdraw_asset, withdraw_reserve } = request.inputs;
   withdrawalAddress(withdraw_to);
@@ -191,14 +165,13 @@ function withdrawal(request: StarkWithdrawal) {
     reserve: withdrawalAddress(withdraw_reserve),
     asset: withdrawalAddress(withdraw_asset),
     gross,
-    capApplies: true,
   };
 }
 
 /** Read policy at one block. Keep the amount, recipient and note opening local. */
 export async function quoteStarkWithdrawal(client: PublicClient, chamber: Address, request: StarkWithdrawal) {
   withdrawalAddress(chamber);
-  const { reserve, asset, gross, capApplies } = withdrawal(request);
+  const { reserve, asset, gross } = withdrawal(request);
   const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
   const base = { address: reserve, abi: reserveCalls, blockNumber };
   const [paused, cap, feeBps, denominator, vault] = await Promise.all([
@@ -209,11 +182,11 @@ export async function quoteStarkWithdrawal(client: PublicClient, chamber: Addres
     client.readContract({ ...base, functionName: 'feeVault' }),
   ]);
   if (paused) throw Error('Spends are paused');
-  if (capApplies && cap && gross > cap) throw Error('Withdrawal exceeds the reserve cap');
+  if (cap && gross > cap) throw Error('Withdrawal exceeds the reserve cap');
   if (!denominator || feeBps > denominator) throw Error('Invalid reserve fee');
   if (feeBps && vault === zeroAddress) throw Error('Reserve fee vault is missing');
   const fee = (gross * feeBps) / denominator;
-  return { blockNumber, cap, capApplies, feeBps, gross, fee, net: gross - fee };
+  return { blockNumber, cap, capApplies: true, feeBps, gross, fee, net: gross - fee };
 }
 
 /** The exact 504 bytes passed by Chamber to the verifier. */
@@ -402,12 +375,22 @@ function checked(request: SpendRequest) {
     (!Number.isInteger(request.key_index) || request.key_index < 0 || request.key_index > 255)
   )
     throw Error('key_index must be a byte');
+  if (!request.registration_required && request.ukx !== undefined)
+    throw Error('Registration is disabled at this reserve');
   const disclose = request.registration_required && request.ukx === undefined;
   if ((request.public_spend === undefined ? false : request.public_spend) !== disclose)
     throw Error('Set public_spend to true only for required registration without a key');
-  if (disclose && request.inputs.some((note) => note.amount !== '0' && word(note.blinding) !== zeroHash))
-    throw Error('Public spends require zero blinding on each real input');
-  return request;
+  if (disclose && word(request.inputs[0].owner).toLowerCase() !== word(request.inputs[1].owner).toLowerCase())
+    throw Error('Public spend inputs must have the same owner');
+  function output({ owner_commitment, amount, owner, blinding }: Output): Output {
+    if (!disclose || amount === '0') return { owner_commitment, amount };
+    if (owner === undefined || blinding === undefined)
+      throw Error('Public outputs require an owner and blinding');
+    if (word(owner) === zeroHash) throw Error('Public outputs require a nonzero owner');
+    return { owner_commitment, amount, owner, blinding: word(blinding) };
+  }
+  // Never forward a recipient's secret or an unnecessary opening to the worker.
+  return { ...request, outputs: request.outputs.map(output) };
 }
 function wire(logs: Log[]) {
   return logs.map(({ address, topics, data, blockNumber, logIndex, transactionHash }) => ({
@@ -454,7 +437,7 @@ export async function loadStarkProver(opts: Options = {}) {
       call<Trees>('trees', { chamber, reserve, logs: wire(logs) }),
     audit: (chamber: Address, custody: Hex, members: { owner: Hex; ukx: Hex }[], logs: Log[]) =>
       call<AuditReport>('audit', { chamber, custody, members, logs: wire(logs) }),
-    preview: (request: SpendRequest) => call<SpendInputs>('preview', { request: checked(request) }),
+    preview: async (request: SpendRequest) => call<SpendInputs>('preview', { request: checked(request) }),
     verify: (proof: SpendProof) => call<{ valid: boolean; error?: string }>('verify', { proof, profile }),
     async prove(request: SpendRequest) {
       const { result, timing } = await send({ op: 'prove', request: checked(request), profile });

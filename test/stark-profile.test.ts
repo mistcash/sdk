@@ -136,6 +136,52 @@ describe('profiles', () => {
     }
   });
 
+  it('forwards output openings only when needed and omits recipient secrets', async () => {
+    const sent: SpendRequest[] = [];
+    vi.stubGlobal('Worker', class {
+      onmessage!: (event: unknown) => void;
+      terminate() {}
+      postMessage({ id, request }: { id: number; request: { op: string; request: SpendRequest } }) {
+        if (request.op === 'preview') sent.push(request.request);
+        const result = request.op === 'config' ? starkConfigIds.P100 : {};
+        this.onmessage({ data: { id, result, wasmSha256 } });
+      }
+    });
+    const prover = await loadStarkProver();
+    try {
+      const owner = toHex(1, { size: 32 });
+      const note = { owner, amount: '1' } as SpendRequest['inputs'][0];
+      const payment = { amount: '1', owner_commitment: toHex(2, { size: 32 }) };
+      const dummy = { ...payment, amount: '0' };
+      const fields = { owner, blinding: toHex(3, { size: 32 }), owner_secret: toHex(4, { size: 32 }) };
+      const req: SpendRequest = {
+        inputs: [note, note], outputs: [{ ...payment, ...fields }, { ...dummy, ...fields }],
+        auth_done: false, tx_leaves: [], zkstate_leaves: [], reserve_config: owner, registration_required: true,
+      };
+      const disclose = { ...req, public_spend: true };
+      await expect(prover.preview({
+        ...req, registration_required: false, ukx: owner, key_index: 0,
+      })).rejects.toThrow(/disabled/);
+      await expect(prover.preview({
+        ...disclose, inputs: [note, { ...note, owner: fields.blinding }],
+      })).rejects.toThrow(/same owner/);
+      await expect(prover.preview({ ...disclose, outputs: [payment, dummy] })).rejects.toThrow(/owner and blinding/);
+      await expect(prover.preview({
+        ...disclose, outputs: [{ ...req.outputs[0], owner: toHex(0, { size: 32 }) }, dummy],
+      })).rejects.toThrow(/nonzero owner/);
+      await prover.preview({ ...req, ukx: owner, key_index: 0 });
+      await prover.preview({ ...req, registration_required: false });
+      await prover.preview({ ...req, public_spend: true });
+      expect(sent.map((r) => r.outputs)).toEqual([
+        [payment, dummy],
+        [payment, dummy],
+        [{ ...payment, owner, blinding: fields.blinding }, dummy],
+      ]);
+    } finally {
+      prover.terminate();
+    }
+  });
+
   it('loads a P100 prover by default and encodes its proof', async () => {
     const profile = 'P100';
     vi.stubGlobal(

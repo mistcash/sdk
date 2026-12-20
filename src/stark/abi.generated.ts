@@ -53,7 +53,6 @@ export const starkChamberAbi = /* @__PURE__ */ parseAbi([
   "function proposeUpgrade(address implementation, bytes data)",
   "function proposeVerifier(address verifier_)",
   "function proxiableUUID() view returns (bytes32)",
-  "function publicExit(address reserve, address asset, uint128 amount, bytes32 blinding)",
   "function reclaimDeposit(uint256 depositId)",
   "function registerReserve(address admin_, uint256 keyHash_, uint256 keyInputPoint_, bool registrationRequired_) returns (address)",
   "function rejectDeposits(uint256[] depositIds, bytes32 evidence)",
@@ -63,6 +62,7 @@ export const starkChamberAbi = /* @__PURE__ */ parseAbi([
   "function reserveScreeners(address) view returns (address)",
   "function setDepositRefundTo(uint256 depositId, address refundTo)",
   "function setGuardian(address guardian_)",
+  "function setRegistrationRequired(bool required)",
   "function setReserveAssetMinDeposit(address asset_, uint256 minDeposit_)",
   "function setReserveConfig(uint256 reserveConfig)",
   "function setReserveScreener(address screener_)",
@@ -103,11 +103,11 @@ export const starkChamberAbi = /* @__PURE__ */ parseAbi([
   "event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner)",
   "event OwnershipTransferred(address indexed previousOwner, address indexed newOwner)",
   "event PrivateTransfer(uint256 indexed privateTxKey, uint256 newNote1, uint256 newNote2, bytes auditorData)",
-  "event PublicExit(uint256 indexed note, uint256 indexed nullifier, address indexed owner)",
-  "event PublicTransfer(uint256 newNote1, uint256 newNote2, bytes plaintext)",
+  "event PublicTransfer(uint256 indexed owner, uint256 newNote1, uint256 newNote2, bytes plaintext)",
   "event ReserveAssetMinDepositSet(address indexed reserve, address indexed asset, uint256 minDeposit)",
   "event ReserveConfigUpdated(address indexed reserve, uint256 reserveConfig, uint256 stateRoot)",
   "event ReserveRegistered(address indexed reserve, address indexed admin, uint256 leafIndex, uint256 reserveConfig, uint256 stateRoot, bool registrationRequired)",
+  "event ReserveRegistrationUpdated(address indexed reserve, bool registrationRequired)",
   "event ReserveScreenerSet(address indexed reserve, address indexed screener)",
   "event SpendsPaused(uint256 until)",
   "event SpendsUnpaused(address indexed by)",
@@ -119,6 +119,7 @@ export const starkChamberAbi = /* @__PURE__ */ parseAbi([
   "event VerifierUpdateCancelled(address indexed verifier)",
   "event VerifierUpdateProposed(address indexed verifier, bytes32 codehash, uint256 eta)",
   "event VerifierUpdated(address indexed verifier, bytes32 codehash)",
+  "event ZkStateHistoryRetired(address indexed reserve, uint256 cutoff)",
   "event ZkStateRootUpdated(uint256 indexed newRoot, uint256 previousRootExpiresAt)"
 ]);
 export const starkReserveAbi = /* @__PURE__ */ parseAbi([
@@ -158,11 +159,11 @@ export const starkReserveAbi = /* @__PURE__ */ parseAbi([
   "function setFee(uint256 feeBps_)",
   "function setFeeRecipient(address recipient)",
   "function setFeeVault(address feeVault_)",
+  "function setRegistrationRequired(bool required)",
   "function setScreener(address screener)",
   "function transferAdmin(address newAdmin)",
   "function updateAuditorKey(uint256 keyHash_, uint256 keyInputPoint_)",
   "function withdraw(address to, uint256 amount, address asset)",
-  "function withdrawExit(address to, uint256 amount, address asset)",
   "event AdminTransferStarted(address indexed admin, address indexed pendingAdmin)",
   "event AdminTransferred(address indexed previousAdmin, address indexed newAdmin)",
   "event AssetMaxAmountSet(address indexed asset, uint256 maxAmount)",
@@ -172,6 +173,7 @@ export const starkReserveAbi = /* @__PURE__ */ parseAbi([
   "event FeeVaultSet(address indexed feeVault)",
   "event PermissionGranted(bytes32 indexed role, address indexed account)",
   "event PermissionRevoked(bytes32 indexed role, address indexed account)",
+  "event RegistrationRequiredSet(bool registrationRequired)",
   "event UserRegistered(uint256 indexed leaf, uint256 index, uint256 root)",
   "event UserRemoved(uint256 indexed index, uint256 indexed leaf, uint256 root)"
 ]);
