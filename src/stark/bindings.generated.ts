@@ -97,30 +97,6 @@ export const chamberCalls = [
     ]
   },
   {
-    "name": "publicExit",
-    "type": "function",
-    "stateMutability": "nonpayable",
-    "inputs": [
-      {
-        "type": "address",
-        "name": "reserve"
-      },
-      {
-        "type": "address",
-        "name": "asset"
-      },
-      {
-        "type": "uint128",
-        "name": "amount"
-      },
-      {
-        "type": "bytes32",
-        "name": "blinding"
-      }
-    ],
-    "outputs": []
-  },
-  {
     "name": "spendsPaused",
     "type": "function",
     "stateMutability": "view",
@@ -214,6 +190,17 @@ export const reserveCalls = [
         "type": "uint256"
       }
     ]
+  },
+  {
+    "name": "registrationRequired",
+    "type": "function",
+    "stateMutability": "view",
+    "inputs": [],
+    "outputs": [
+      {
+        "type": "bool"
+      }
+    ]
   }
 ] as const;
 export const mistSpendVerifierCalls = [
@@ -296,14 +283,14 @@ export const mistSpendVerifierCalls = [
   }
 ] as const;
 export const starkConfigIds = {
-  "P100": "0x3c945aaa29c17f616bb95c6ea7928150a7b7de95538ca2fdf22172181d508435"
+  "P100": "0xf392e8c6a30fc0045f83f7529c41c6b1b013a309308edf5ef42d45a7f5d08aed"
 } as const;
 export const starkDefaultProfile = "P100" as const;
 /** What each named profile's `MistSpendVerifier.profile()` returns. */
 export const starkProfiles = {
   "P100": {
-    "airId": "0xbb189e6fb1e360de76846c19e965002cca86f3cf3ea6b0bb39675293eff71db5",
-    "preprocessedRoot": "0xd3ca616342347984362ce5582c6c01c126b9b0e9669e5ae78717d280ab14cbcc",
+    "airId": "0xc6fe24660a66920c53ec905dc0124a9b5735ed2cd72ac10de143c67613b9f07f",
+    "preprocessedRoot": "0x74cab5013680febc7868789b9ccbd638ac38c50ed6158ca4e01f1aad5a02d91f",
     "interactionPowBits": 0,
     "compositionPowBits": 0,
     "pcs": {

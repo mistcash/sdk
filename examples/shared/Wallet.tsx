@@ -7,7 +7,7 @@ import {
 } from 'viem';
 import { anvil } from 'viem/chains';
 import {
-  encodePublicExit, loadStarkProver, readStarkState, walletOwner, type Note, type Timing,
+  loadStarkProver, readStarkState, walletOwner, type Note, type Timing,
 } from '@mistcash/sdk';
 import { starkChamberAbi, starkReserveAbi } from '@mistcash/sdk/abi';
 
@@ -28,16 +28,20 @@ async function connect({ chamber, reserve, token }: Config) {
   const hub = { address: chamber, abi: starkChamberAbi } as const;
   const pool = { address: reserve, abi: starkReserveAbi } as const;
   const asset = { address: token, abi: erc20Abi } as const;
-  const [decimals, fee, denominator, screener, members] = await Promise.all([
+  const [decimals, fee, denominator, screener, registrationRequired] = await Promise.all([
     client.readContract({ ...asset, functionName: 'decimals' }),
     client.readContract({ ...pool, functionName: 'feeBps' }),
     client.readContract({ ...pool, functionName: 'FEE_DENOMINATOR' }),
     client.readContract({ ...hub, functionName: 'reserveScreeners', args: [reserve] }),
-    client.readContract({ ...pool, functionName: 'registeredUsersRoot' }),
+    client.readContract({ ...pool, functionName: 'registrationRequired' }),
   ]);
-  if (screener !== zeroAddress || members !== 0n) throw Error('Choose the open defaultReserve.');
+  if (screener !== zeroAddress || registrationRequired) throw Error('Choose the open defaultReserve.');
   const prover = await loadStarkProver({ webgpu: true });
-  const state = () => readStarkState(client, prover, hub.address, pool.address);
+  const state = async () => {
+    const snapshot = await readStarkState(client, prover, hub.address, pool.address);
+    if (snapshot.request.registration_required) throw Error('This example requires registration to be disabled.');
+    return snapshot;
+  };
   const owner = walletOwner(account);
   const makeNote = (chamber_id: Hex, amount: bigint) =>
     prover.note({ chamber_id, reserve: pool.address, asset: asset.address, owner, amount: amount.toString() });
@@ -88,14 +92,11 @@ async function connect({ chamber, reserve, token }: Config) {
     await confirm(await wallet.sendTransaction({ account, to: hub.address, data }));
     return timing;
   }
-  async function exit(note: Note) {
-    await confirm(await wallet.sendTransaction({ account, to: hub.address, data: encodePublicExit(note, account) }));
-  }
   async function checkWallet() {
     if (await client.getChainId() !== anvil.id || (await wallet.getAddresses())[0] !== account)
       throw Error('Wallet changed. Reload and reconnect.');
   }
-  return { account, decimals, fee, prover, refresh, checkWallet, deposit, withdraw, exit };
+  return { account, decimals, fee, prover, refresh, checkWallet, deposit, withdraw };
 }
 
 type Session = Awaited<ReturnType<typeof connect>>;
@@ -109,14 +110,13 @@ export function Wallet(config: Config) {
   const [error, setError] = useState('');
   const note = view?.note;
 
-  async function run(action: 'Connect' | 'Deposit' | 'Withdraw' | 'Exit') {
+  async function run(action: 'Connect' | 'Deposit' | 'Withdraw') {
     setError('');
     setBusy(action);
     try {
       const s = session ?? await connect(config);
       setSession(s);
       await s.checkWallet();
-      if (action === 'Exit' && note) await s.exit(note);
       if (action === 'Deposit' || action === 'Withdraw') {
         if (!/^\d+(\.\d+)?$/.test(amount) || (amount.split('.')[1]?.length ?? 0) > s.decimals)
           throw Error('Enter a valid amount.');
@@ -147,10 +147,6 @@ export function Wallet(config: Config) {
           <button disabled={!!busy} onClick={() => run(note ? 'Withdraw' : 'Deposit')}>
             {note ? 'Prove withdrawal' : 'Approve and deposit'}
           </button>
-          {note && <p>
-            A public exit reveals the note opening and withdraws the entire note without proving.
-            {' '}<button disabled={!!busy} onClick={() => run('Exit')}>Public exit</button>
-          </p>}
           {timing && <details><summary>Local proof timings</summary><pre>{JSON.stringify({ setup: session.prover.setup, timing }, null, 2)}</pre></details>}
         </>
       ) : <button disabled={!!busy} onClick={() => run('Connect')}>Connect wallet</button>}

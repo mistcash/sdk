@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { it, expect, describe } from 'vitest';
-import { decodeFunctionData, getAddress, size, toHex, zeroAddress } from 'viem';
+import { decodeFunctionData, size, toHex, zeroAddress } from 'viem';
 import {
   decodeStarkPublic,
-  encodePublicExit,
   encodeStarkPublic,
   encodeStarkSpend,
   loadStarkProver,
@@ -27,24 +26,6 @@ describe('STARK Chamber boundary', () => {
   it('rejects a foreign profile before instantiating any prover', async () => {
     // @ts-expect-error JavaScript callers can still supply other profiles.
     await expect(loadStarkProver({ wasm: new Uint8Array(), profile: 'P128J' })).rejects.toThrow(/profile/);
-  });
-
-  it('encodes a public exit only for the calling note owner', () => {
-    const caller = '0x0000000000000000000000000000000000000001';
-    const note = {
-      reserve: getAddress(vectors[1].withdraw_reserve),
-      asset: getAddress(vectors[1].withdraw_asset),
-      blinding: toHex(123n, { size: 32 }),
-      amount: String((1n << 120n) - 1n),
-      owner: walletOwner(caller),
-    };
-    const decoded = decodeFunctionData({ abi: starkChamberAbi, data: encodePublicExit(note, caller) });
-    expect(decoded.functionName).toBe('publicExit');
-    expect(decoded.args).toEqual([note.reserve, note.asset, BigInt(note.amount), note.blinding]);
-    expect(() => encodePublicExit(note, zeroAddress)).toThrow(/owner/);
-    expect(() => encodePublicExit({ ...note, amount: '0' }, caller)).toThrow(/empty/);
-    expect(() => encodePublicExit({ ...note, owner: walletOwner(zeroAddress) }, zeroAddress)).toThrow(/owner/);
-    expect(() => encodePublicExit({ ...note, reserve: zeroAddress }, caller)).toThrow(/address/);
   });
 
   it('matches every public byte and encodes the typed ABI', () => {
@@ -120,11 +101,22 @@ describe('STARK Chamber boundary', () => {
         tx_leaves: [note.note],
         zkstate_leaves: [],
         reserve_config: chamber_id,
+        registration_required: false,
       };
       const badChecksum = '0x787bc77F1700DCE0f8c1581c18A12d3153D1b150';
       await expect(prover.prove({ ...req, withdraw_to: badChecksum })).rejects.toThrow(/address/);
       await expect(prover.prove(req)).rejects.toThrow(/duplicate input/);
-      await expect(prover.prove({ ...req, users_leaves: [a.owner] })).rejects.toThrow(/key_index/);
+      await expect(prover.prove({ ...req, users_leaves: [a.owner], ukx: b.owner })).rejects.toThrow(/key_index/);
+      await expect(prover.prove({ ...req, key_index: 0 })).rejects.toThrow(/ukx/);
+      await expect(prover.prove({ ...req, ukx: note.owner, key_index: 0 })).rejects.toThrow(/nonzero/);
+      await expect(prover.prove({ ...req, registration_required: true })).rejects.toThrow(/public_spend/);
+      await expect(prover.prove({ ...req, public_spend: true })).rejects.toThrow(/public_spend/);
+      await expect(prover.prove({
+        ...req, registration_required: true, public_spend: true, ukx: b.owner, key_index: 0,
+      })).rejects.toThrow(/public_spend/);
+      await expect(prover.prove({ ...req, ukx: b.owner, key_index: 0 })).rejects.toThrow(/disabled/);
+      // @ts-expect-error Requests from older clients lack a reserve policy.
+      await expect(prover.prove({ ...req, registration_required: undefined })).rejects.toThrow(/registration_required/);
       const p = vectors[0];
       const verdict = await prover.verify({
         profile: 'P100',

@@ -136,6 +136,52 @@ describe('profiles', () => {
     }
   });
 
+  it('forwards output openings only when needed and omits recipient secrets', async () => {
+    const sent: SpendRequest[] = [];
+    vi.stubGlobal('Worker', class {
+      onmessage!: (event: unknown) => void;
+      terminate() {}
+      postMessage({ id, request }: { id: number; request: { op: string; request: SpendRequest } }) {
+        if (request.op === 'preview') sent.push(request.request);
+        const result = request.op === 'config' ? starkConfigIds.P100 : {};
+        this.onmessage({ data: { id, result, wasmSha256 } });
+      }
+    });
+    const prover = await loadStarkProver();
+    try {
+      const owner = toHex(1, { size: 32 });
+      const note = { owner, amount: '1' } as SpendRequest['inputs'][0];
+      const payment = { amount: '1', owner_commitment: toHex(2, { size: 32 }) };
+      const dummy = { ...payment, amount: '0' };
+      const fields = { owner, blinding: toHex(3, { size: 32 }), owner_secret: toHex(4, { size: 32 }) };
+      const req: SpendRequest = {
+        inputs: [note, note], outputs: [{ ...payment, ...fields }, { ...dummy, ...fields }],
+        auth_done: false, tx_leaves: [], zkstate_leaves: [], reserve_config: owner, registration_required: true,
+      };
+      const disclose = { ...req, public_spend: true };
+      await expect(prover.preview({
+        ...req, registration_required: false, ukx: owner, key_index: 0,
+      })).rejects.toThrow(/disabled/);
+      await expect(prover.preview({
+        ...disclose, inputs: [note, { ...note, owner: fields.blinding }],
+      })).rejects.toThrow(/same owner/);
+      await expect(prover.preview({ ...disclose, outputs: [payment, dummy] })).rejects.toThrow(/owner and blinding/);
+      await expect(prover.preview({
+        ...disclose, outputs: [{ ...req.outputs[0], owner: toHex(0, { size: 32 }) }, dummy],
+      })).rejects.toThrow(/nonzero owner/);
+      await prover.preview({ ...req, ukx: owner, key_index: 0 });
+      await prover.preview({ ...req, registration_required: false });
+      await prover.preview({ ...req, public_spend: true });
+      expect(sent.map((r) => r.outputs)).toEqual([
+        [payment, dummy],
+        [payment, dummy],
+        [{ ...payment, owner, blinding: fields.blinding }, dummy],
+      ]);
+    } finally {
+      prover.terminate();
+    }
+  });
+
   it('loads a P100 prover by default and encodes its proof', async () => {
     const profile = 'P100';
     vi.stubGlobal(
@@ -161,6 +207,7 @@ describe('profiles', () => {
         tx_leaves: [],
         zkstate_leaves: [],
         reserve_config: toHex(1, { size: 32 }),
+        registration_required: false,
       } as SpendRequest;
       const { data } = await prover.prove(request);
       expect(decodeFunctionData({ abi: starkChamberAbi, data }).functionName).toBe('handleZkp');
@@ -176,13 +223,14 @@ describe('readStarkState', () => {
   const verifier = '0x00000000000000000000000000000000000000f1' as Address;
   const root = toHex(5n, { size: 32 });
 
-  function chain(config: Hex, profile: object) {
+  function chain(config: Hex, profile: object, registrationRequired = false) {
     const reads: Record<string, unknown> = {
       verifier,
       chamberId: 9n,
       merkleRoot: 5n,
       zkStateRoot: 5n,
       registeredUsersRoot: 5n,
+      registrationRequired,
       configId: config,
       profile,
     };
@@ -202,14 +250,30 @@ describe('readStarkState', () => {
       state: {
         leaves: [],
         root,
-        reserves: [{ reserve, reserve_config: root, users_root: root, leaf: root, index: 0 }],
+        reserves: [{ reserve, reserve_config: root, users_root: root, registration_required: false, leaf: root, index: 0 }],
       },
     }),
   } as unknown as StarkProver;
 
-  it('accepts the P100 verifier', async () => {
-    const state = await readStarkState(chain(starkConfigIds.P100, starkProfiles.P100), prover, chamber, reserve);
+  it('accepts the P100 verifier and reads the registration policy at the same block', async () => {
+    const client = chain(starkConfigIds.P100, starkProfiles.P100);
+    const read = vi.spyOn(client, 'readContract');
+    const state = await readStarkState(client, prover, chamber, reserve);
     expect(state.verifier).toBe(verifier);
+    expect(state.request.registration_required).toBe(false);
+    expect(read).toHaveBeenCalledWith(expect.objectContaining({
+      address: reserve, functionName: 'registrationRequired', blockNumber: state.blockNumber,
+    }));
+  });
+
+  it('refuses a registration flag that disagrees with the event history', async () => {
+    const client = chain(starkConfigIds.P100, starkProfiles.P100, true);
+    await expect(readStarkState(client, prover, chamber, reserve)).rejects.toThrow(/inconsistent/);
+  });
+
+  it('refuses the recorded Sepolia verifier with the earlier P100 statement', async () => {
+    const client = chain(DEPLOYMENTS[11155111]!.profile.configId, starkProfiles.P100);
+    await expect(readStarkState(client, prover, chamber, reserve)).rejects.toThrow(/Wrong verifier profile/);
   });
 
   it('refuses a prover of another profile before reading the chain', async () => {
@@ -249,15 +313,17 @@ describe('readStarkState', () => {
 });
 
 describe('published books', () => {
-  it('ship the Sepolia P100 deployment', () => {
+  const historicalId = '0x3c945aaa29c17f616bb95c6ea7928150a7b7de95538ca2fdf22172181d508435';
+
+  it('keeps the recorded Sepolia addresses and config ID distinct from the packaged prover', () => {
     const book = DEPLOYMENTS[11155111]!;
-    expect(book.profile).toEqual({ name: 'P100', configId: starkConfigIds.P100 });
+    expect(book.profile.configId).not.toEqual(starkConfigIds.P100);
     expect(book.verifier).toBe('0x32F7403A6490F2F15A072495534CD11926D16875');
     expect(book.chamber).toBe('0x7559bBB08ACAE8232823dF9dc6a91c44E5158e5A');
   });
 
-  it('name P100 with its config ID', () => {
-    for (const book of Object.values(DEPLOYMENTS))
-      expect(book!.profile).toEqual({ name: 'P100', configId: starkConfigIds.P100 });
+  it.each(Object.entries(DEPLOYMENTS))('pins the P100 config ID for chain %s', (chain, book) => {
+    const configId = chain === '11155111' ? historicalId : starkConfigIds.P100;
+    expect(book!.profile).toEqual({ name: 'P100', configId });
   });
 });
