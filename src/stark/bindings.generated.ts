@@ -214,6 +214,17 @@ export const reserveCalls = [
         "type": "uint256"
       }
     ]
+  },
+  {
+    "name": "registrationRequired",
+    "type": "function",
+    "stateMutability": "view",
+    "inputs": [],
+    "outputs": [
+      {
+        "type": "bool"
+      }
+    ]
   }
 ] as const;
 export const mistSpendVerifierCalls = [
@@ -296,14 +307,14 @@ export const mistSpendVerifierCalls = [
   }
 ] as const;
 export const starkConfigIds = {
-  "P100": "0x3c945aaa29c17f616bb95c6ea7928150a7b7de95538ca2fdf22172181d508435"
+  "P100": "0x2c1813048aba76d8a26660aa99c46becd46f8b3096eeaaed55933e571038bb8f"
 } as const;
 export const starkDefaultProfile = "P100" as const;
 /** What each named profile's `MistSpendVerifier.profile()` returns. */
 export const starkProfiles = {
   "P100": {
-    "airId": "0xbb189e6fb1e360de76846c19e965002cca86f3cf3ea6b0bb39675293eff71db5",
-    "preprocessedRoot": "0xd3ca616342347984362ce5582c6c01c126b9b0e9669e5ae78717d280ab14cbcc",
+    "airId": "0x846969dd56adaa5bcdd85dd15d0be632791c1fe27adf88860d4642edf559fbb9",
+    "preprocessedRoot": "0xe8a5dc2d6c9bf2f53cf810e25f4bd3d51815f6161cc8fea657cff23930a8f7a1",
     "interactionPowBits": 0,
     "compositionPowBits": 0,
     "pcs": {

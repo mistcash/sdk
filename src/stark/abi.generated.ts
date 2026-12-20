@@ -55,7 +55,7 @@ export const starkChamberAbi = /* @__PURE__ */ parseAbi([
   "function proxiableUUID() view returns (bytes32)",
   "function publicExit(address reserve, address asset, uint128 amount, bytes32 blinding)",
   "function reclaimDeposit(uint256 depositId)",
-  "function registerReserve(address admin_, uint256 keyHash_, uint256 keyInputPoint_) returns (address)",
+  "function registerReserve(address admin_, uint256 keyHash_, uint256 keyInputPoint_, bool registrationRequired_) returns (address)",
   "function rejectDeposits(uint256[] depositIds, bytes32 evidence)",
   "function renounceOwnership() view",
   "function reserveAssetMinDeposit(address reserve, address asset) view returns (uint256 minDeposit)",
@@ -104,9 +104,10 @@ export const starkChamberAbi = /* @__PURE__ */ parseAbi([
   "event OwnershipTransferred(address indexed previousOwner, address indexed newOwner)",
   "event PrivateTransfer(uint256 indexed privateTxKey, uint256 newNote1, uint256 newNote2, bytes auditorData)",
   "event PublicExit(uint256 indexed note, uint256 indexed nullifier, address indexed owner)",
+  "event PublicTransfer(uint256 newNote1, uint256 newNote2, bytes plaintext)",
   "event ReserveAssetMinDepositSet(address indexed reserve, address indexed asset, uint256 minDeposit)",
   "event ReserveConfigUpdated(address indexed reserve, uint256 reserveConfig, uint256 stateRoot)",
-  "event ReserveRegistered(address indexed reserve, address indexed admin, uint256 leafIndex, uint256 reserveConfig, uint256 stateRoot)",
+  "event ReserveRegistered(address indexed reserve, address indexed admin, uint256 leafIndex, uint256 reserveConfig, uint256 stateRoot, bool registrationRequired)",
   "event ReserveScreenerSet(address indexed reserve, address indexed screener)",
   "event SpendsPaused(uint256 until)",
   "event SpendsUnpaused(address indexed by)",
@@ -118,7 +119,6 @@ export const starkChamberAbi = /* @__PURE__ */ parseAbi([
   "event VerifierUpdateCancelled(address indexed verifier)",
   "event VerifierUpdateProposed(address indexed verifier, bytes32 codehash, uint256 eta)",
   "event VerifierUpdated(address indexed verifier, bytes32 codehash)",
-  "event ZkStateHistoryRetired(address indexed reserve, uint256 cutoff)",
   "event ZkStateRootUpdated(uint256 indexed newRoot, uint256 previousRootExpiresAt)"
 ]);
 export const starkReserveAbi = /* @__PURE__ */ parseAbi([
@@ -150,6 +150,7 @@ export const starkReserveAbi = /* @__PURE__ */ parseAbi([
   "function registeredUserProof(uint256 index) view returns (uint256[])",
   "function registeredUsersCount() view returns (uint256)",
   "function registeredUsersRoot() view returns (uint256)",
+  "function registrationRequired() view returns (bool)",
   "function removeUser(uint256 index)",
   "function revokePermission(bytes32 role, address account)",
   "function setAssetMaxAmount(address asset, uint256 maxAmount)",

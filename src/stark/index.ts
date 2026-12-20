@@ -1,4 +1,4 @@
-import { concatHex, encodeFunctionData, isAddress, isHex, padHex, size, toHex, zeroAddress } from 'viem';
+import { concatHex, encodeFunctionData, isAddress, isHex, padHex, size, toHex, zeroAddress, zeroHash } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
 import {
   chamberCalls,
@@ -41,6 +41,10 @@ export type SpendRequest = {
   tx_leaves: Hex[];
   zkstate_leaves: Hex[];
   reserve_config: Hex;
+  /** Reserve policy from readStarkState, independent of users_leaves. */
+  registration_required: boolean;
+  /** Publish output commitments, amounts and asset when spending zero-blinded inputs without a key. */
+  public_spend?: boolean;
   users_leaves?: Hex[];
   ukx?: Hex;
   key_index?: number;
@@ -82,7 +86,14 @@ export type Trees = {
   notes: Tree;
   users: Tree;
   state: Tree & {
-    reserves?: { reserve: Address; reserve_config: Hex; users_root: Hex; leaf: Hex; index: number }[];
+    reserves?: {
+      reserve: Address;
+      reserve_config: Hex;
+      registration_required: boolean;
+      users_root: Hex;
+      leaf: Hex;
+      index: number;
+    }[];
   };
 };
 export type AuditReport = {
@@ -382,13 +393,20 @@ function checked(request: SpendRequest) {
   if (request.withdraw_to !== undefined && request.withdraw_to !== zeroAddress)
     withdrawalAddress(request.withdraw_to);
   for (const note of [...request.inputs, ...request.outputs]) amount(note.amount);
-  if (request.users_leaves?.length && (!request.ukx || request.key_index === undefined))
+  if (typeof request.registration_required !== 'boolean') throw Error('Expected registration_required');
+  if ((request.ukx === undefined) !== (request.key_index === undefined))
     throw Error('Messaging requires a fresh key_index and ukx');
+  if (request.ukx !== undefined && word(request.ukx) === zeroHash) throw Error('ukx must be nonzero');
   if (
     request.key_index !== undefined &&
     (!Number.isInteger(request.key_index) || request.key_index < 0 || request.key_index > 255)
   )
     throw Error('key_index must be a byte');
+  const disclose = request.registration_required && request.ukx === undefined;
+  if ((request.public_spend === undefined ? false : request.public_spend) !== disclose)
+    throw Error('Set public_spend to true only for required registration without a key');
+  if (disclose && request.inputs.some((note) => note.amount !== '0' && word(note.blinding) !== zeroHash))
+    throw Error('Public spends require zero blinding on each real input');
   return request;
 }
 function wire(logs: Log[]) {
@@ -489,18 +507,15 @@ export async function readStarkState(
   if (prover.profile !== starkDefaultProfile) throw Error('Unsupported STARK profile');
   const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
   const base = { address: chamber, abi: chamberCalls, blockNumber };
-  const [chain, verifier, id, txRoot, stateRoot, userRoot, events] = await Promise.all([
+  const pool = { address: reserve, abi: reserveCalls, blockNumber };
+  const [chain, verifier, id, txRoot, stateRoot, userRoot, registrationRequired, events] = await Promise.all([
     client.getChainId(),
     client.readContract({ ...base, functionName: 'verifier' }),
     client.readContract({ ...base, functionName: 'chamberId' }),
     client.readContract({ ...base, functionName: 'merkleRoot' }),
     client.readContract({ ...base, functionName: 'zkStateRoot' }),
-    client.readContract({
-      address: reserve,
-      abi: reserveCalls,
-      functionName: 'registeredUsersRoot',
-      blockNumber,
-    }),
+    client.readContract({ ...pool, functionName: 'registeredUsersRoot' }),
+    client.readContract({ ...pool, functionName: 'registrationRequired' }),
     client.getLogs({ address: [chamber, reserve], fromBlock, toBlock: blockNumber }),
   ]);
   const at = { address: verifier, abi: mistSpendVerifierCalls, blockNumber } as const;
@@ -518,6 +533,8 @@ export async function readStarkState(
   const entry = trees.state.reserves?.find((r) => r.reserve.toLowerCase() === reserve.toLowerCase());
   if (
     !entry ||
+    typeof registrationRequired !== 'boolean' ||
+    entry.registration_required !== registrationRequired ||
     BigInt(entry.users_root) !== userRoot ||
     BigInt(trees.notes.root) !== txRoot ||
     BigInt(trees.state.root) !== stateRoot ||
@@ -535,6 +552,7 @@ export async function readStarkState(
       users_leaves: trees.users.leaves,
       zkstate_leaves: trees.state.leaves,
       reserve_config: entry.reserve_config,
+      registration_required: registrationRequired,
     },
   };
 }

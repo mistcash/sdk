@@ -28,14 +28,14 @@ async function connect({ chamber, reserve, token }: Config) {
   const hub = { address: chamber, abi: starkChamberAbi } as const;
   const pool = { address: reserve, abi: starkReserveAbi } as const;
   const asset = { address: token, abi: erc20Abi } as const;
-  const [decimals, fee, denominator, screener, members] = await Promise.all([
+  const [decimals, fee, denominator, screener, registrationRequired] = await Promise.all([
     client.readContract({ ...asset, functionName: 'decimals' }),
     client.readContract({ ...pool, functionName: 'feeBps' }),
     client.readContract({ ...pool, functionName: 'FEE_DENOMINATOR' }),
     client.readContract({ ...hub, functionName: 'reserveScreeners', args: [reserve] }),
-    client.readContract({ ...pool, functionName: 'registeredUsersRoot' }),
+    client.readContract({ ...pool, functionName: 'registrationRequired' }),
   ]);
-  if (screener !== zeroAddress || members !== 0n) throw Error('Choose the open defaultReserve.');
+  if (screener !== zeroAddress || registrationRequired) throw Error('Choose the open defaultReserve.');
   const prover = await loadStarkProver({ webgpu: true });
   const state = () => readStarkState(client, prover, hub.address, pool.address);
   const owner = walletOwner(account);

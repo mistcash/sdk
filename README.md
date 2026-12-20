@@ -20,14 +20,14 @@ For network deployments, `npm run deployments` reads the address books under `$M
 
 ## Sepolia
 
-The `P100` stack is live on Sepolia with test assets. `DEPLOYMENTS[11155111]` holds its full book: the reserves, tokens, verifier modules, profile and deployment blocks.
+The recorded Sepolia deployment uses a different `P100` config ID. Its verifier and reserves are incompatible with this SDK. Use a matching local deployment for the examples.
 
 | Contract | Address |
 | --- | --- |
 | `MistSpendVerifier` (`P100`) | `0x32F7403A6490F2F15A072495534CD11926D16875` |
 | Chamber proxy | `0x7559bBB08ACAE8232823dF9dc6a91c44E5158e5A` |
 
-Read the trees from the book's `deployBlock`.
+Check the book's config ID against `starkConfigIds.P100` before depositing. Read the trees from the matching book's `deployBlock`.
 
 ## Load the prover
 
@@ -59,12 +59,26 @@ A profile fixes the STwo parameters a verifier is keyed on. The SDK proves, veri
 
 `security_bits` is STwo's conjectured estimate for the FRI query stage. `starkConfigIds.P100` holds the config ID, and `starkProfiles.P100` holds what the verifier's `profile()` returns. `starkMistSpendVerifierAbi` in `@mistcash/sdk/abi` includes the errors of the verifier and its three modules. Combine it with `starkChamberAbi` to decode a rejected `handleZkp` by name.
 
+## Choose how to spend
+
+The Chamber owner sets `registrationRequired` in the final argument of `registerReserve`. The flag stays fixed when users join or leave. Use `...state.request` from `readStarkState` to pass `registration_required` and the complete `users_leaves` to both `prover.preview` and `prover.prove`.
+
+| Reserve policy | Request fields | What the proof publishes in `auditor_data` |
+| --- | --- | --- |
+| Either | A nonzero `ukx` and a fresh `key_index` from 0 to 255 | A transaction identifier and the encrypted output details |
+| Optional | Omit both key fields | Empty data, even with registered users |
+| Required | Omit both key fields and set `public_spend: true` | A zero identifier followed by the output owner commitments, amounts and asset in plaintext |
+
+The prover builds the Merkle path for the supplied key and input owner. Both inputs must belong to that owner. A missing key leaf or incomplete key pair stops the spend. Never reuse a key index with the same `ukx`.
+
+For a public spend, create every real input with `prover.note({ ...spec, blinding: zeroHash })` using `zeroHash` from viem. Leave the dummy's blinding random. An existing note's blinding cannot change. A zero blinding lets anyone link the note to its spend, even if the holder later uses a registered key. Repeating the same owner, amount, asset and custody with zero blinding creates an identical note. Use a fresh owner for each such payment.
+
 ## Follow a note
 
 1. Create a note with `prover.note`. Approve the reserve to pull the asset, then deposit through `starkChamberAbi`. Confirm the amount after fees and wait for `NoteAppended`. For a managed reserve, the admin calls `addUser` using `starkReserveAbi`.
-2. Call `readStarkState` with logs starting at deployment. It checks the verifier's config ID and full profile, the Chamber ID and all three roots at one block. Combine its request fields with your inputs and outputs. Check `prover.preview` before proving. For secret-authorised spends, leave the public owner field at zero.
+2. Call `readStarkState` with logs starting at deployment. It checks the verifier's config ID and full profile, the Chamber ID, the reserve registration flag and all three roots at one block. Combine its request fields with your inputs and outputs. Check `prover.preview` before proving. For secret-authorised spends, leave the public owner field at zero.
 3. Call `prover.prove` and send the returned `data` to the Chamber proxy. The prover verifies the proof locally. Check the receipt and resulting notes before recording settlement.
-4. A wallet or contract can use `encodePublicExit(note, caller)` to withdraw its own full note without a proof. This reveals the opening and pays the caller subject to fees and the spend pause. The asset cap applies to deposits and proof withdrawals. A public exit can open the entire note above that cap. A secret-owned note needs a proof and may become inaccessible after membership removal.
+4. A wallet or contract can use `encodePublicExit(note, caller)` to withdraw its own full note without a proof. This reveals the opening and pays the caller subject to fees and the spend pause. The asset cap applies to deposits and proof withdrawals. A public exit can open the entire note above that cap. A blinded secret-owned note at a required reserve needs a registered key and may become inaccessible after removal.
 
 Call `quoteStarkWithdrawal(client, chamber, { kind: 'handleZkp', inputs: preview })` or pass `{ kind: 'publicExit', note, caller }` to check the pause, cap and fee at one block. Check `quote.net` before sending. The fee can change before settlement. A quote neither verifies the note nor guarantees a payout. Sending or simulating public exit calldata reveals the opening.
 

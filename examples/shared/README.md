@@ -19,9 +19,9 @@ the deposit and withdrawal incur the reserve fee. This example stores
 openings in plain text in local storage. Use one tab and disposable assets.
 Clearing browser data or changing origins loses access to the note.
 
-The open reserve accepts spends without registration. For a managed
-reserve, the admin calls `Reserve.addUser` with a member leaf. See the
-[Node example](../node) for that flow.
+The wallet checks that `Reserve.registrationRequired()` is false before
+creating blinded notes without a registered key. The [Node example](../node)
+shows the admin registering a member with `Reserve.addUser`.
 
 Each app installs a copy of this component and the SDK. After an SDK
 change, run `npm run build` at the SDK root. Then run `npm ci` in the app
