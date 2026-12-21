@@ -12,16 +12,17 @@
 4. Connect, enter 10 USDC, approve the Reserve and confirm the deposit.
    Enter 1 USDC and prove a withdrawal. The wallet submits the proof to
    the Chamber and keeps the change. Expand the timings to inspect local
-   proving. A public exit reveals the remaining note opening on-chain.
+   proving.
 
 [Wallet.tsx](Wallet.tsx) manages one wallet-owned note at a time. Both
 the deposit and withdrawal incur the reserve fee. This example stores
 openings in plain text in local storage. Use one tab and disposable assets.
 Clearing browser data or changing origins loses access to the note.
 
-The open reserve accepts spends without registration. For a managed
-reserve, the admin calls `Reserve.addUser` with a member leaf. See the
-[Node example](../node) for that flow.
+The open reserve has registration off and accepts spends without a
+messaging key. For a reserve that requires registration, the admin calls
+`Reserve.addUser` with a member leaf. See the [Node example](../node) for
+that flow.
 
 Each app installs a copy of this component and the SDK. After an SDK
 change, run `npm run build` at the SDK root. Then run `npm ci` in the app
