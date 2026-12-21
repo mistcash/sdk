@@ -44,6 +44,8 @@ export type SpendRequest = {
   users_leaves?: Hex[];
   ukx?: Hex;
   key_index?: number;
+  /** Consent to a spend without `ukx` at a reserve that requires registration. It publishes the owner, notes and amounts. */
+  public_spend?: boolean;
 };
 export type SpendInputs = {
   nullifier1: Hex;
@@ -91,6 +93,9 @@ export type AuditReport = {
     tx_key: Hex;
     member: Hex;
     key_index: number;
+    /** The notes the spend consumed. */
+    in1_note: Hex;
+    in2_note: Hex;
     out1_owner_commitment: Hex;
     out2_owner_commitment: Hex;
     out1_amount: string;
@@ -129,13 +134,10 @@ export function walletOwner(wallet: Address): Hex {
   return padHex(wallet, { size: 32 });
 }
 
-type ExitNote = Pick<Note, 'reserve' | 'asset' | 'amount' | 'blinding' | 'owner'>;
-export type StarkWithdrawal =
-  | { kind: 'publicExit'; note: ExitNote; caller: Address }
-  | {
-      kind: 'handleZkp';
-      inputs: Pick<SpendInputs, 'withdraw_reserve' | 'withdraw_asset' | 'withdraw_amount' | 'withdraw_to'>;
-    };
+export type StarkWithdrawal = {
+  kind: 'handleZkp';
+  inputs: Pick<SpendInputs, 'withdraw_reserve' | 'withdraw_asset' | 'withdraw_amount' | 'withdraw_to'>;
+};
 
 function withdrawalAddress(value: Address) {
   if (typeof value !== 'string' || !isAddress(value) || value === zeroAddress)
@@ -143,34 +145,7 @@ function withdrawalAddress(value: Address) {
   return value;
 }
 
-function opening(note: ExitNote, caller: Address) {
-  if (caller === zeroAddress || walletOwner(caller).toLowerCase() !== word(note.owner).toLowerCase())
-    throw Error('Public exit requires the note owner to call');
-  const gross = amount(note.amount);
-  if (!gross) throw Error('Cannot exit an empty note');
-  return {
-    reserve: withdrawalAddress(note.reserve),
-    asset: withdrawalAddress(note.asset),
-    gross,
-    blinding: word(note.blinding),
-  };
-}
-
-/** Reveal a wallet-owned note opening to withdraw to the calling wallet or contract. */
-export function encodePublicExit(note: ExitNote, caller: Address): Hex {
-  const { reserve, asset, gross, blinding } = opening(note, caller);
-  return encodeFunctionData({
-    abi: chamberCalls,
-    functionName: 'publicExit',
-    args: [reserve, asset, gross, blinding],
-  });
-}
-
 function withdrawal(request: StarkWithdrawal) {
-  if (request.kind === 'publicExit') {
-    const { reserve, asset, gross } = opening(request.note, request.caller);
-    return { reserve, asset, gross, capApplies: false };
-  }
   if (request.kind !== 'handleZkp') throw Error('Unknown withdrawal method');
   const { withdraw_to, withdraw_amount, withdraw_asset, withdraw_reserve } = request.inputs;
   withdrawalAddress(withdraw_to);
@@ -180,11 +155,11 @@ function withdrawal(request: StarkWithdrawal) {
     reserve: withdrawalAddress(withdraw_reserve),
     asset: withdrawalAddress(withdraw_asset),
     gross,
-    capApplies: true,
+    capApplies: true as const,
   };
 }
 
-/** Read policy at one block. Keep the amount, recipient and note opening local. */
+/** Read policy at one block. Keep the amount and recipient local. */
 export async function quoteStarkWithdrawal(client: PublicClient, chamber: Address, request: StarkWithdrawal) {
   withdrawalAddress(chamber);
   const { reserve, asset, gross, capApplies } = withdrawal(request);
@@ -198,19 +173,19 @@ export async function quoteStarkWithdrawal(client: PublicClient, chamber: Addres
     client.readContract({ ...base, functionName: 'feeVault' }),
   ]);
   if (paused) throw Error('Spends are paused');
-  if (capApplies && cap && gross > cap) throw Error('Withdrawal exceeds the reserve cap');
+  if (cap && gross > cap) throw Error('Withdrawal exceeds the reserve cap');
   if (!denominator || feeBps > denominator) throw Error('Invalid reserve fee');
   if (feeBps && vault === zeroAddress) throw Error('Reserve fee vault is missing');
   const fee = (gross * feeBps) / denominator;
   return { blockNumber, cap, capApplies, feeBps, gross, fee, net: gross - fee };
 }
 
-/** The exact 504 bytes passed by Chamber to the verifier. */
+/** The exact 568 bytes passed by Chamber to the verifier. */
 export function encodeStarkPublic(p: SpendInputs): Hex {
   if (p.auth_done !== 0 && p.auth_done !== 1) throw Error('Invalid auth_done');
   const ad = p.auditor_data;
-  if (!isHex(ad, { strict: true }) || (ad !== '0x' && ad.length !== 306))
-    throw Error('Expected 0 or 152 auditor bytes');
+  if (!isHex(ad, { strict: true }) || (ad !== '0x' && ad.length !== 434))
+    throw Error('Expected 0 or 216 auditor bytes');
   const value = amount(p.withdraw_amount);
   if (value) withdrawalAddress(p.withdraw_to);
   const le = Uint8Array.from({ length: 16 }, (_, i) => Number((value >> BigInt(8 * i)) & 255n));
@@ -228,17 +203,17 @@ export function encodeStarkPublic(p: SpendInputs): Hex {
     word(p.tx_payload),
     word(p.owner),
     padHex(toHex(p.auth_done, { size: 1 }), { size: 8, dir: 'right' }),
-    padHex(ad, { size: 152 }),
+    padHex(ad, { size: 216 }),
   ]);
 }
 
-/** Decode the 504-byte statement and reject non-canonical padding or amounts. */
+/** Decode the 568-byte statement and reject non-canonical padding or amounts. */
 export function decodeStarkPublic(pi: Hex): SpendInputs {
-  if (!isHex(pi, { strict: true }) || pi.length !== 1010) throw Error('Expected 504 public bytes');
+  if (!isHex(pi, { strict: true }) || pi.length !== 1138) throw Error('Expected 568 public bytes');
   const bytes = (i: number, n = 32): Hex => `0x${pi.slice(2 + 2 * i, 2 + 2 * (i + n))}`;
   let value = 0n;
   for (let i = 207; i >= 192; i--) value = (value << 8n) + BigInt(bytes(i, 1));
-  const ad = bytes(352, 152);
+  const ad = bytes(352, 216);
   const p: SpendInputs = {
     nullifier1: bytes(0),
     nullifier2: bytes(32),
@@ -382,13 +357,14 @@ function checked(request: SpendRequest) {
   if (request.withdraw_to !== undefined && request.withdraw_to !== zeroAddress)
     withdrawalAddress(request.withdraw_to);
   for (const note of [...request.inputs, ...request.outputs]) amount(note.amount);
-  if (request.users_leaves?.length && (!request.ukx || request.key_index === undefined))
-    throw Error('Messaging requires a fresh key_index and ukx');
-  if (
-    request.key_index !== undefined &&
-    (!Number.isInteger(request.key_index) || request.key_index < 0 || request.key_index > 255)
-  )
+  const { ukx, key_index, public_spend } = request;
+  if ((ukx === undefined) !== (key_index === undefined)) throw Error('ukx and key_index come together');
+  if (ukx !== undefined && BigInt(word(ukx)) === 0n) throw Error('ukx must be nonzero');
+  if (key_index !== undefined && (!Number.isInteger(key_index) || key_index < 0 || key_index > 255))
     throw Error('key_index must be a byte');
+  if (public_spend && ukx !== undefined) throw Error('public_spend and ukx are mutually exclusive');
+  if (public_spend && request.inputs[0].owner.toLowerCase() !== request.inputs[1].owner.toLowerCase())
+    throw Error('A public spend needs both inputs to have one owner');
   return request;
 }
 function wire(logs: Log[]) {
@@ -515,21 +491,40 @@ export async function readStarkState(
   if (BigInt(chamberId) !== id) throw Error('Wrong Chamber or chain');
   const logs = events.filter((l) => !l.removed);
   const trees = await prover.trees(chamber, reserve, logs);
-  const entry = trees.state.reserves?.find((r) => r.reserve.toLowerCase() === reserve.toLowerCase());
+  const listed = trees.state.reserves ?? [];
+  const entry = listed.find((r) => r.reserve.toLowerCase() === reserve.toLowerCase());
+  // A zkState leaf commits to an effective users root: 0 while registration is off, 1 while it is on
+  // with no users, else the reserve's users root. Check every reserve at the same block.
+  const policy = await Promise.all(
+    listed.map(async (r) => {
+      const at = { address: r.reserve, abi: reserveCalls, blockNumber } as const;
+      const [required, root] = await Promise.all([
+        client.readContract({ ...at, functionName: 'registrationRequired' }),
+        r === entry
+          ? userRoot
+          : client.readContract({ ...at, functionName: 'registeredUsersRoot' }),
+      ]);
+      const effective = required ? root || 1n : 0n;
+      return { reserve: r.reserve, registration_required: required, consistent: BigInt(r.users_root) === effective };
+    }),
+  );
   if (
     !entry ||
-    BigInt(entry.users_root) !== userRoot ||
+    policy.some((r) => !r.consistent) ||
     BigInt(trees.notes.root) !== txRoot ||
     BigInt(trees.state.root) !== stateRoot ||
     BigInt(trees.users.root) !== userRoot
   )
     throw Error('Incomplete or inconsistent event history');
+  const registration_required = policy.find((r) => r.reserve.toLowerCase() === reserve.toLowerCase())!.registration_required;
   return {
     blockNumber,
     verifier,
     chamberId,
     trees,
     logs,
+    registration_required,
+    reserves: policy.map(({ reserve, registration_required }) => ({ reserve, registration_required })),
     request: {
       tx_leaves: trees.notes.leaves,
       users_leaves: trees.users.leaves,

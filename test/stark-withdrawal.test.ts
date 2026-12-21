@@ -26,7 +26,6 @@ const inputs = {
   withdraw_amount: note.amount,
   withdraw_to: caller,
 } as const;
-const opening = { kind: 'publicExit', note, caller } as const;
 const spend = { kind: 'handleZkp', inputs } as const;
 
 function provider() {
@@ -59,13 +58,11 @@ function provider() {
 }
 
 describe('STwo withdrawal quotes', () => {
-  it('applies the gross cap only to ordinary proof withdrawals at one block', async () => {
+  it('applies the gross cap to every withdrawal at one block', async () => {
     const { client, policy, calls } = provider();
     const payout = { blockNumber: 66n, gross: 19999n, fee: 49n, net: 19950n, feeBps: 25n };
-    expect(await quoteStarkWithdrawal(client, chamber, opening))
-      .toEqual({ ...payout, cap: 19998n, capApplies: false });
-    expect(calls()).toBe(6);
     await expect(quoteStarkWithdrawal(client, chamber, spend)).rejects.toThrow(/cap/);
+    expect(calls()).toBe(6);
     policy.assetMaxAmount = 19999n;
     expect(await quoteStarkWithdrawal(client, chamber, spend))
       .toEqual({ ...payout, cap: 19999n, capApplies: true });
@@ -73,46 +70,29 @@ describe('STwo withdrawal quotes', () => {
     expect((await quoteStarkWithdrawal(client, chamber, spend)).net).toBe(19950n);
   });
 
-  it('checks pauses and fees on both paths, including a fee that rounds down to zero', async () => {
-    for (const request of [opening, spend]) {
-      const { client, policy } = provider();
-      const quote = () => quoteStarkWithdrawal(client, chamber, request);
-      policy.assetMaxAmount = 0n;
-      policy.feeBps = 10001n;
-      await expect(quote()).rejects.toThrow(/Invalid reserve fee/);
-      policy.feeBps = 10000n;
-      expect((await quote()).net).toBe(0n);
-      policy.feeVault = 0n;
-      policy.feeBps = 1n;
-      const small = request.kind === 'publicExit'
-        ? { ...opening, note: { ...note, amount: '1' } }
-        : { ...spend, inputs: { ...inputs, withdraw_amount: '1' } };
-      await expect(quoteStarkWithdrawal(client, chamber, small)).rejects.toThrow(/vault/);
-      policy.feeBps = 0n;
-      expect((await quote()).net).toBe(19999n);
-      policy.spendsPaused = 1n;
-      await expect(quote()).rejects.toThrow(/paused/);
-    }
+  it('checks pauses and fees, including a fee that rounds down to zero', async () => {
+    const { client, policy } = provider();
+    const quote = () => quoteStarkWithdrawal(client, chamber, spend);
+    policy.assetMaxAmount = 0n;
+    policy.feeBps = 10001n;
+    await expect(quote()).rejects.toThrow(/Invalid reserve fee/);
+    policy.feeBps = 10000n;
+    expect((await quote()).net).toBe(0n);
+    policy.feeVault = 0n;
+    policy.feeBps = 1n;
+    const small = { ...spend, inputs: { ...inputs, withdraw_amount: '1' } };
+    await expect(quoteStarkWithdrawal(client, chamber, small)).rejects.toThrow(/vault/);
+    policy.feeBps = 0n;
+    expect((await quote()).net).toBe(19999n);
+    policy.spendsPaused = 1n;
+    await expect(quote()).rejects.toThrow(/paused/);
   });
 
-  it('refuses malformed openings, non-wallet owners and invalid recipients before any RPC call', async () => {
+  it('refuses a removed exit kind, malformed inputs and invalid recipients before any RPC call', async () => {
     const { client, calls } = provider();
-    for (const changes of [
-      { owner: toHex(1n << 255n, { size: 32 }) },
-      { owner: walletOwner(reserve) },
-      { owner: '0xab' },
-      { blinding: '0x01' },
-      { amount: '0' },
-      { amount: '01' },
-      { amount: String(1n << 120n) },
-      { reserve: zeroAddress },
-      { asset: badChecksum },
-    ] as const) {
-      await expect(quoteStarkWithdrawal(client, chamber, { ...opening, note: { ...note, ...changes } }))
-        .rejects.toThrow();
-    }
-    await expect(quoteStarkWithdrawal(client, badChecksum, opening)).rejects.toThrow(/address/);
-    await expect(quoteStarkWithdrawal(client, chamber, { ...opening, caller: badChecksum })).rejects.toThrow(/address/);
+    // @ts-expect-error The exit kind no longer exists.
+    await expect(quoteStarkWithdrawal(client, chamber, { kind: 'publicExit', note, caller })).rejects.toThrow(/Unknown/);
+    await expect(quoteStarkWithdrawal(client, badChecksum, spend)).rejects.toThrow(/address/);
     for (const withdraw_to of [zeroAddress, badChecksum, '0x01'] as const) {
       await expect(quoteStarkWithdrawal(client, chamber, { ...spend, inputs: { ...inputs, withdraw_to } }))
         .rejects.toThrow(/address/);

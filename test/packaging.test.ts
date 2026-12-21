@@ -47,12 +47,13 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
       for (const name of Object.keys(abi)) assert.equal(name in sdk, false, name);
       const functions = abi => abi.filter(item => item.type === 'function').map(item => item.name);
       const reserve = functions(abi.starkReserveAbi);
-      assert.ok(reserve.includes('withdrawExit') && reserve.includes('addUser') && reserve.includes('setFee') && reserve.includes('setScreener'));
+      assert.ok(reserve.includes('addUser') && reserve.includes('registrationRequired') && reserve.includes('setRegistrationRequired') && reserve.includes('setFee') && reserve.includes('setScreener'));
       assert.ok(reserve.includes('grantPermission') && reserve.includes('hasPermission'));
       const chamber = functions(abi.starkChamberAbi);
       for (const name of ['enableTimelocks', 'proposeUpgrade', 'proposeVerifier', 'getTxArray',
-        'transactionsExist', 'nullifiersSpent', 'assetsFromNote', 'approveDeposits', 'publicExit'])
+        'transactionsExist', 'nullifiersSpent', 'assetsFromNote', 'approveDeposits'])
         assert.ok(chamber.includes(name), name);
+      assert.ok(!chamber.includes('publicExit') && !reserve.includes('withdrawExit'));
       assert.ok(functions(abi.starkFeeVaultAbi).includes('setFeeWithdrawer'));
       assert.ok(abi.starkMistSpendVerifierAbi.some(item => item.type === 'error' && item.name === 'OodsNotMatching'));
       const asset = name => readFileSync(new URL(import.meta.resolve('@mistcash/sdk/' + name)));
