@@ -115,6 +115,18 @@ if (!check || process.argv.includes('--rebuild')) {
   sync('wasm/mist-stark.wasm', binary);
 }
 const wasm = readFileSync('wasm/mist-stark.wasm');
+// The core commit the WASM was built from. A plain --check keeps the recorded one.
+const rebuilt = !check || process.argv.includes('--rebuild');
+let builtFrom;
+if (rebuilt) {
+  const git = (...args) => execFileSync('git', ['-C', core, ...args], { encoding: 'utf8' }).trim();
+  if (git('status', '--porcelain')) throw Error(core + ' has uncommitted changes; the WASM must build from a commit');
+  builtFrom = { repo: 'core', commit: git('rev-parse', 'HEAD') };
+} else {
+  builtFrom = JSON.parse(readFileSync('wasm/stark.json', 'utf8')).builtFrom;
+  if (builtFrom?.repo !== 'core' || !/^[0-9a-f]{40}$/.test(builtFrom.commit ?? ''))
+    throw Error('wasm/stark.json lacks builtFrom. Run npm run sync:stark');
+}
 sync(
   'wasm/stark.json',
   JSON.stringify(
@@ -127,6 +139,7 @@ sync(
           { configId: p.configId, airId: p.profile.airId, preprocessedRoot: p.profile.preprocessedRoot },
         ]),
       ),
+      builtFrom,
       stwo: readFileSync(resolve(rust, 'Cargo.toml'), 'utf8').match(/stwo = .*rev = "([a-f0-9]+)"/)[1],
     },
     null,
