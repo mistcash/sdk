@@ -19,8 +19,8 @@ the deposit and withdrawal incur the reserve fee. This example stores
 openings in plain text in local storage. Use one tab and disposable assets.
 Clearing browser data or changing origins loses access to the note.
 
-The open reserve has registration off and accepts spends without a
-messaging key. For a reserve that requires registration, the admin calls
+The open reserve has registration off and accepts any messaging key, so
+the example draws a fresh one for each spend. For a reserve that requires registration, the admin calls
 `Reserve.addUser` with a member leaf. See the [Node example](../node) for
 that flow.
 

@@ -11,7 +11,7 @@ export const DEPLOYMENTS: Readonly<Partial<Record<number, AddressBook>>> = {
   "11155111": {
     "chamber": "0xc0Ee45EEA702E998CFD210c9c1589183182A5193",
     "chamberImplementation": "0x1B18510f87D021EdD9CE6D2611773aDF16d58483",
-    "verifier": "0x3C8544eE51548478596f351074Df2341dD5a8c97",
+    "verifier": "0xf1cE1BF9C054D03069eF48359C1C73208e8132cC",
     "feeVault": "0x91Ba2b9Cd8757e6F0F0fDD41Ee03B2269700eE6E",
     "registrar": "0x5A555dfA84AeD7204A384fF90BB543910e79714d",
     "reserve": "0xAD39cC2F585CDbF63FEF6FAF776D7F4f7f7dcCe2",
@@ -21,7 +21,7 @@ export const DEPLOYMENTS: Readonly<Partial<Record<number, AddressBook>>> = {
     "usdt": "0xE5d49b6038dB143e134014110557FE0960A3D51D",
     "weth": "0x4Fb3CB2EeC7038c18e6290f284ab3f1af6311675",
     "verifierModules": {
-      "SpendAirModule": "0xfbc64D8F539eA8A0eB21aFe914C9481549F6c2C0",
+      "SpendAirModule": "0xeAD86EBec00395B1a3D99E803f347A7d6aFF46Ba",
       "StwoFriModule": "0xA08EBC23F84A2CFe307029D7Cda03c085e8b722A",
       "StwoPcsModule": "0x88F002748681f2F61CE9e6A8FD6E012D539bd1f1"
     },
@@ -30,9 +30,9 @@ export const DEPLOYMENTS: Readonly<Partial<Record<number, AddressBook>>> = {
     },
     "profile": {
       "name": "P100",
-      "configId": "0xa14815d65c7195b8990551fd47590bcefa32cdf0405c8f5ef1309d217cc8c876"
+      "configId": "0xfcfae97baf90c714f42555ac1ddef8765146be2f428a743929d6143674f87d5f"
     },
     "deployBlock": 12385447,
-    "readyBlock": 12385473
+    "readyBlock": 12395474
   }
 };

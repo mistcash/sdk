@@ -285,7 +285,7 @@ describe('published books', () => {
   it('ship the Sepolia P100 deployment', () => {
     const book = DEPLOYMENTS[11155111]!;
     expect(book.profile).toEqual({ name: 'P100', configId: starkConfigIds.P100 });
-    expect(book.verifier).toBe('0x3C8544eE51548478596f351074Df2341dD5a8c97');
+    expect(book.verifier).toBe('0xf1cE1BF9C054D03069eF48359C1C73208e8132cC');
     expect(book.chamber).toBe('0xc0Ee45EEA702E998CFD210c9c1589183182A5193');
   });
 
