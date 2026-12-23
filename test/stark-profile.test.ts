@@ -176,15 +176,17 @@ describe('readStarkState', () => {
   const verifier = '0x00000000000000000000000000000000000000f1' as Address;
   const root = toHex(5n, { size: 32 });
 
-  function chain(config: Hex, profile: object) {
+  function chain(config: Hex, profile: object, extra: Record<string, unknown> = {}) {
     const reads: Record<string, unknown> = {
       verifier,
       chamberId: 9n,
       merkleRoot: 5n,
       zkStateRoot: 5n,
       registeredUsersRoot: 5n,
+      registrationRequired: true,
       configId: config,
       profile,
+      ...extra,
     };
     return {
       getBlockNumber: async () => 100n,
@@ -193,23 +195,54 @@ describe('readStarkState', () => {
       readContract: async ({ functionName }: { functionName: string }) => reads[functionName],
     } as unknown as PublicClient;
   }
-  const prover = {
-    profile: 'P100',
-    chamberId: async () => toHex(9n, { size: 32 }),
-    trees: async () => ({
-      notes: { leaves: [], root },
-      users: { leaves: [], root },
-      state: {
-        leaves: [],
-        root,
-        reserves: [{ reserve, reserve_config: root, users_root: root, leaf: root, index: 0 }],
-      },
-    }),
-  } as unknown as StarkProver;
+  // The tree's users_root is the effective root the zkState leaf commits to.
+  const proverWith = (usersRoot: bigint, tree = 5n) =>
+    ({
+      profile: 'P100',
+      chamberId: async () => toHex(9n, { size: 32 }),
+      trees: async () => ({
+        notes: { leaves: [], root },
+        users: { leaves: [], root: toHex(tree, { size: 32 }) },
+        state: {
+          leaves: [],
+          root,
+          reserves: [{ reserve, reserve_config: root, users_root: toHex(usersRoot, { size: 32 }), leaf: root, index: 0 }],
+        },
+      }),
+    }) as unknown as StarkProver;
+  const prover = proverWith(5n);
+  const read = (extra: Record<string, unknown>, p: StarkProver) =>
+    readStarkState(chain(starkConfigIds.P100, starkProfiles.P100, extra), p, chamber, reserve);
 
   it('accepts the P100 verifier', async () => {
     const state = await readStarkState(chain(starkConfigIds.P100, starkProfiles.P100), prover, chamber, reserve);
     expect(state.verifier).toBe(verifier);
+    expect(state.registration_required).toBe(true);
+    expect(state.reserves).toEqual([{ reserve, registration_required: true }]);
+  });
+
+  it('checks the effective users root: 0 when registration is off', async () => {
+    const off = { registrationRequired: false };
+    expect((await read(off, proverWith(0n))).registration_required).toBe(false);
+    await expect(read(off, proverWith(5n))).rejects.toThrow(/inconsistent/);
+    await expect(read(off, proverWith(1n))).rejects.toThrow(/inconsistent/);
+  });
+
+  it('checks the effective users root: 1 when registration is on with no users', async () => {
+    const empty = { registrationRequired: true, registeredUsersRoot: 0n };
+    expect((await read(empty, proverWith(1n, 0n))).registration_required).toBe(true);
+    await expect(read(empty, proverWith(0n, 0n))).rejects.toThrow(/inconsistent/);
+  });
+
+  it('checks the effective users root: the real root when registration is on with users', async () => {
+    expect((await read({}, proverWith(5n))).registration_required).toBe(true);
+    await expect(read({}, proverWith(1n))).rejects.toThrow(/inconsistent/);
+    await expect(read({}, proverWith(0n))).rejects.toThrow(/inconsistent/);
+    await expect(read({}, proverWith(6n))).rejects.toThrow(/inconsistent/);
+  });
+
+  it('still compares the users tree with the registered users root', async () => {
+    await expect(read({}, proverWith(5n, 6n))).rejects.toThrow(/inconsistent/);
   });
 
   it('refuses a prover of another profile before reading the chain', async () => {
@@ -252,8 +285,8 @@ describe('published books', () => {
   it('ship the Sepolia P100 deployment', () => {
     const book = DEPLOYMENTS[11155111]!;
     expect(book.profile).toEqual({ name: 'P100', configId: starkConfigIds.P100 });
-    expect(book.verifier).toBe('0x32F7403A6490F2F15A072495534CD11926D16875');
-    expect(book.chamber).toBe('0x7559bBB08ACAE8232823dF9dc6a91c44E5158e5A');
+    expect(book.verifier).toBe('0x3C8544eE51548478596f351074Df2341dD5a8c97');
+    expect(book.chamber).toBe('0xc0Ee45EEA702E998CFD210c9c1589183182A5193');
   });
 
   it('name P100 with its config ID', () => {

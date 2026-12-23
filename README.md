@@ -24,10 +24,12 @@ The `P100` stack is live on Sepolia with test assets. `DEPLOYMENTS[11155111]` ho
 
 | Contract | Address |
 | --- | --- |
-| `MistSpendVerifier` (`P100`) | `0x32F7403A6490F2F15A072495534CD11926D16875` |
-| Chamber proxy | `0x7559bBB08ACAE8232823dF9dc6a91c44E5158e5A` |
+| `MistSpendVerifier` (`P100`) | `0x3C8544eE51548478596f351074Df2341dD5a8c97` |
+| Chamber proxy | `0xc0Ee45EEA702E998CFD210c9c1589183182A5193` |
+| `defaultReserve` (registration off) | `0x20A975848e07464627F8aD0D8cAEacEb2e65b5EB` |
+| `reserve` (registration required) | `0xAD39cC2F585CDbF63FEF6FAF776D7F4f7f7dcCe2` |
 
-Read the trees from the book's `deployBlock`.
+Read the trees from the book's `deployBlock` (12385447).
 
 ## Load the prover
 
@@ -61,12 +63,22 @@ A profile fixes the STwo parameters a verifier is keyed on. The SDK proves, veri
 
 ## Follow a note
 
-1. Create a note with `prover.note`. Approve the reserve to pull the asset, then deposit through `starkChamberAbi`. Confirm the amount after fees and wait for `NoteAppended`. For a managed reserve, the admin calls `addUser` using `starkReserveAbi`.
-2. Call `readStarkState` with logs starting at deployment. It checks the verifier's config ID and full profile, the Chamber ID and all three roots at one block. Combine its request fields with your inputs and outputs. Check `prover.preview` before proving. For secret-authorised spends, leave the public owner field at zero.
+1. Create a note with `prover.note`. Approve the reserve to pull the asset, then deposit through `starkChamberAbi`. Confirm the amount after fees and wait for `NoteAppended`.
+2. Call `readStarkState` with logs starting at deployment. It checks the verifier's config ID and full profile, the Chamber ID, all three roots and each reserve's registration mode at one block. Combine its request fields with your inputs and outputs. Check `prover.preview` before proving. For secret-authorised spends, leave the public owner field at zero.
 3. Call `prover.prove` and send the returned `data` to the Chamber proxy. The prover verifies the proof locally. Check the receipt and resulting notes before recording settlement.
-4. A wallet or contract can use `encodePublicExit(note, caller)` to withdraw its own full note without a proof. This reveals the opening and pays the caller subject to fees and the spend pause. The asset cap applies to deposits and proof withdrawals. A public exit can open the entire note above that cap. A secret-owned note needs a proof and may become inaccessible after membership removal.
+4. Every withdrawal is a `handleZkp` proof spend with `withdraw_to` and a positive amount. The asset cap and the fee apply to it.
 
-Call `quoteStarkWithdrawal(client, chamber, { kind: 'handleZkp', inputs: preview })` or pass `{ kind: 'publicExit', note, caller }` to check the pause, cap and fee at one block. Check `quote.net` before sending. The fee can change before settlement. A quote neither verifies the note nor guarantees a payout. Sending or simulating public exit calldata reveals the opening.
+Call `quoteStarkWithdrawal(client, chamber, { kind: 'handleZkp', inputs: preview })` to check the pause, cap and fee at one block. Check `quote.net` before sending. The fee can change before settlement. A quote neither verifies the note nor guarantees a payout.
+
+## Registration and messaging
+
+A reserve either requires registration or does not. `Reserve.registrationRequired()` reports the mode, and the admin changes it with `setRegistrationRequired`. `addUser` reverts while registration is off. The reserve's zkState leaf commits to an effective users root: 0 while registration is off, 1 while it is on with no users, otherwise the users root. `readStarkState` returns `registration_required` for the requested reserve and `reserves` for every reserve in the zkState tree, and rejects a tree whose effective root disagrees with the chain.
+
+- Registration off: spend without `ukx`. The auditor data is empty.
+- Registration on: pass `ukx` and `key_index` together. `ukx` is nonzero and registered with `addUser` as `prover.userLeaf(owner, ukx)`. Each `key_index` of one `ukx` is used once. The auditor data is the 32-byte `txKey` followed by a 184-byte ciphertext, 216 bytes in all.
+- Public spend: at a reserve that requires registration, set `public_spend: true` and omit `ukx` and `key_index`. Both inputs belong to one owner, who is published with the notes and amounts in `PublicTransfer`. `public_spend` and `ukx` are mutually exclusive.
+
+`prover.audit` returns each decrypted message with `in1_note`, `in2_note`, the output owner commitments, amounts and asset.
 
 ## Local performance and verification
 
@@ -74,4 +86,4 @@ With WebGPU off, browsers supporting JSPI and at least four logical CPUs can use
 
 `prover.setup.ms` includes startup and `setup.keyMs` covers key setup in the packaged prover. A proof returns `timing.ms` including local verification, `timing.rounds`, `timing.memoryBytes` and GPU dispatch, transfer and wait counters in `timing.gpu`. The worker populates `timing.phases` for witness construction, proving, encoding, verification and serialisation. Nested phases overlap. Keep timings out of shared logs.
 
-Run `npm run verify` to typecheck, build and test the package. With the matching core checkout, run `npm run stark:check -- --rebuild` and `npm run stark:proofs` to compare the contract ABIs, profiles, vectors and WASM, then verify the `P100` corpus and reject its tampered proofs and forged statements. Rebuilds require Foundry, Rust nightly-2026-01-15 with the wasm32-unknown-unknown target and Binaryen 132. Set `MIST_CORE` for a different source path. Run `npm run sync:stark` to regenerate these files after changing core. Append `-- --abi-only` for an ABI-only change.
+Run `npm run verify` to typecheck, build and test the package. With the matching core checkout, run `npm run stark:check -- --rebuild` and `npm run stark:proofs` to compare the contract ABIs, profiles, vectors and WASM, then verify the `P100` corpus and reject its tampered proofs and forged statements. Rebuilds require Foundry, Rust nightly-2026-01-15 with the wasm32-unknown-unknown target and Binaryen 132. Set `MIST_CORE` for a different source path. `wasm/stark.json` records the core commit the WASM was built from as `builtFrom`, and the rebuild check asserts it matches. Run `npm run sync:stark` to regenerate these files after changing core. Append `-- --abi-only` for an ABI-only change.
