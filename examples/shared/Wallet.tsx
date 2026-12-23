@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import {
-  createPublicClient, createWalletClient, custom, erc20Abi, formatUnits, isAddress, parseUnits, zeroAddress,
+  createPublicClient, createWalletClient, custom, erc20Abi, formatUnits, isAddress, parseUnits, toHex, zeroAddress,
   type EIP1193Provider, type Hex,
 } from 'viem';
 import { anvil } from 'viem/chains';
@@ -83,6 +83,8 @@ async function connect({ chamber, reserve, token }: Config) {
     const { data, timing } = await prover.prove({
       ...request, inputs: [note, dummy], outputs: [change, await makeNote(chamberId, 0n)],
       auth_done: false, withdraw_to: account,
+      // The open reserve takes any key. A fresh one keeps this spend's message private.
+      ukx: toHex(crypto.getRandomValues(new Uint8Array(32))), key_index: 0,
     });
     save(change);
     await confirm(await wallet.sendTransaction({ account, to: hub.address, data }));

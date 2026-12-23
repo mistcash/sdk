@@ -74,9 +74,10 @@ Call `quoteStarkWithdrawal(client, chamber, { kind: 'handleZkp', inputs: preview
 
 A reserve either requires registration or does not. `Reserve.registrationRequired()` reports the mode, and the admin changes it with `setRegistrationRequired`. `addUser` reverts while registration is off. The reserve's zkState leaf commits to an effective users root: 0 while registration is off, 1 while it is on with no users, otherwise the users root. `readStarkState` returns `registration_required` for the requested reserve and `reserves` for every reserve in the zkState tree, and rejects a tree whose effective root disagrees with the chain.
 
-- Registration off: spend without `ukx`. The auditor data is empty.
-- Registration on: pass `ukx` and `key_index` together. `ukx` is nonzero and registered with `addUser` as `prover.userLeaf(owner, ukx)`. Each `key_index` of one `ukx` is used once. The auditor data is the 32-byte `txKey` followed by a 184-byte ciphertext, 216 bytes in all.
-- Public spend: at a reserve that requires registration, set `public_spend: true` and omit `ukx` and `key_index`. Both inputs belong to one owner, who is published with the notes and amounts in `PublicTransfer`. `public_spend` and `ukx` are mutually exclusive.
+- Private spend, registration off: pass a fresh random 32-byte `ukx` for every spend, with `key_index: 0`. The public data then has the same form as a registered spend's.
+- Private spend, registration on: `ukx` is registered with `addUser` as `prover.userLeaf(owner, ukx)`. Each `key_index` of one `ukx` is used once.
+- Both take a nonzero `ukx` together with `key_index`. The auditor data is the 32-byte `txKey` followed by a 184-byte ciphertext, 216 bytes in all.
+- Public spend, at any reserve: set `public_spend: true` and omit `ukx` and `key_index`. Both inputs belong to one owner, who is published with the notes and amounts in `PublicTransfer`. `public_spend` and `ukx` are mutually exclusive.
 
 `prover.audit` returns each decrypted message with `in1_note`, `in2_note`, the output owner commitments, amounts and asset.
 

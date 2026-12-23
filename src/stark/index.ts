@@ -42,9 +42,10 @@ export type SpendRequest = {
   zkstate_leaves: Hex[];
   reserve_config: Hex;
   users_leaves?: Hex[];
+  /** The key that encrypts the message: registered where the reserve requires it, else a fresh random one per spend. */
   ukx?: Hex;
   key_index?: number;
-  /** Consent to a spend without `ukx` at a reserve that requires registration. It publishes the owner, notes and amounts. */
+  /** Consent to a spend without `ukx`. It publishes the owner, notes and amounts. */
   public_spend?: boolean;
 };
 export type SpendInputs = {
