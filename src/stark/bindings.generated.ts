@@ -283,14 +283,14 @@ export const mistSpendVerifierCalls = [
   }
 ] as const;
 export const starkConfigIds = {
-  "P100": "0xa14815d65c7195b8990551fd47590bcefa32cdf0405c8f5ef1309d217cc8c876"
+  "P100": "0xfcfae97baf90c714f42555ac1ddef8765146be2f428a743929d6143674f87d5f"
 } as const;
 export const starkDefaultProfile = "P100" as const;
 /** What each named profile's `MistSpendVerifier.profile()` returns. */
 export const starkProfiles = {
   "P100": {
-    "airId": "0x51c14bc2284ac37d759880b9f1c21a5776dcb95e21079dbd94bb0e50ff937b33",
-    "preprocessedRoot": "0xb2f4a8f3723c93ed42939540c62f9952b9015d17cada0d8bb2f3a737591940ea",
+    "airId": "0x76e1777edef5bf50c54226416b127edc1e96c80b32be98d6fa7e704a791b1aae",
+    "preprocessedRoot": "0xc03d370e7889dcbe7bef6a010dd2c71d72c607f6114459a294f3da400de4efe1",
     "interactionPowBits": 0,
     "compositionPowBits": 0,
     "pcs": {
