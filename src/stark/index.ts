@@ -13,6 +13,7 @@ import type { Backend, Timing } from './runtime.js';
 export { starkConfigIds, starkDefaultProfile, starkProfiles } from './bindings.generated.js';
 export * from './deployments.generated.js';
 export type { Backend, Timing } from './runtime.js';
+export * from './relay.js';
 
 export type Profile = typeof starkDefaultProfile;
 export type OwnerKey = { owner: Hex; owner_secret: Hex };

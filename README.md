@@ -81,6 +81,16 @@ A reserve either requires registration or does not. `Reserve.registrationRequire
 
 `prover.audit` returns each decrypted message with `in1_note`, `in2_note`, the output owner commitments, amounts and asset.
 
+## Relayed spends
+
+A relayer can submit a spend to a `RelayRouter` and take a fee, so the spender needs no gas wallet. The spend withdraws to the router, and `tx_payload` commits to the relayer, the relayer fee, the recipient, the chain and the router.
+
+1. `withRelayFee(request, { chainId, router, relayer, fee, change, reserveFee })` returns `{ request, terms }`. It takes the gross `fee` out of the `change` output and adds it to the withdrawal to the router. A private transfer becomes a spend that pays only the fee, with a zero `terms.recipient`. A request that withdraws to an address withdraws that amount plus `fee` to the router, and `terms.recipient` holds the original address. `terms.relayerFee` is `fee` minus the reserve fee, from the reserve's `feeBps()` and `FEE_DENOMINATOR()`. The call throws for a request with a non-zero `tx_payload` or `auth_done: false`, for change below `fee`, and for a net fee below `minRelayerFee` (default 1).
+2. Prove the returned request with `prover.prove`.
+3. `encodeRelay(proof, terms, router)` returns `{ to, data }` for `RelayRouter.relay(proof, inputs, auditorData, terms)`.
+
+`relayPayload(chainId, router, terms)` is `keccak256(abi.encode(chainId, router, relayer, relayerFee, recipient))` and matches `RelayRouter.payload(terms)`. `relayRouterCalls` holds the `relay` and `payload` ABI.
+
 ## Local performance and verification
 
 With WebGPU off, browsers supporting JSPI and at least four logical CPUs can use two to six child workers for the larger nonce searches. Allow the same trusted worker URL in your policy. Helpers use separate memory and receive only the verified module and search parameters. A timeout or invalid result falls back to serial Rust. Node runs serially. The memory counter covers only the prover.
