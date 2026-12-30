@@ -3,6 +3,7 @@ declare const GPUMapMode: { READ: number };
 // Keccak-f[1600] for nonce search and the binary commitment trees. Each GPU invocation
 // owns a complete permutation. Static lane indices let the compiler use registers.
 import { keccak256 } from 'viem';
+import { noTransfers } from './timing.js';
 
 const rho = [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14];
 const rc = [
@@ -220,24 +221,8 @@ export async function createGrinder() {
   };
 }
 
-export type TransferTiming = {
-  uploadBytes: number;
-  downloadBytes: number;
-  dispatches: number;
-  writeMs: number;
-  waitMs: number;
-  readMs: number;
-};
-
 export function transfers() {
-  const timing: TransferTiming = {
-    uploadBytes: 0,
-    downloadBytes: 0,
-    dispatches: 0,
-    writeMs: 0,
-    waitMs: 0,
-    readMs: 0,
-  };
+  const timing = noTransfers();
   function write(queue: GPUQueue, target: GPUBuffer, data: Uint8Array | Uint32Array) {
     const start = performance.now();
     queue.writeBuffer(target, 0, data);

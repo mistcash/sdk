@@ -1,7 +1,7 @@
-import type { createGrinder, TransferTiming, transfers } from './gpu.js';
+import type { createGrinder, transfers } from './gpu.js';
 import type { cpuGrinder } from './pow.js';
-import { phaseTimer } from './timing.js';
-import type { Phases } from './timing.js';
+import { noTransfers, phaseTimer } from './timing.js';
+import type { Phases, TransferTiming } from './timing.js';
 
 type Wasm = {
   memory: WebAssembly.Memory;
@@ -25,15 +25,6 @@ export type Timing = {
   memoryBytes: number;
   backend: Backend;
 };
-
-const idle = (): TransferTiming => ({
-  uploadBytes: 0,
-  downloadBytes: 0,
-  dispatches: 0,
-  writeMs: 0,
-  waitMs: 0,
-  readMs: 0,
-});
 
 type Options = {
   /** Requests WebGPU. Called only on a host that has WebGPU and JSPI. */
@@ -161,7 +152,7 @@ export async function runtime(source: Uint8Array, digest: string, { gpu: loadGpu
       ms: performance.now() - start,
       rounds,
       phases: timer.finish(),
-      gpu: { merkle: hashes?.timing ?? idle(), grind: searches?.timing ?? idle() },
+      gpu: { merkle: hashes?.timing ?? noTransfers(), grind: searches?.timing ?? noTransfers() },
       merkle,
       memoryBytes: wasm.memory.buffer.byteLength,
       backend: backend(),
