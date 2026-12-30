@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadStarkProver, starkConfigIds } from '../src/stark/index.js';
 import type { SpendProof } from '../src/stark/index.js';
 import { sha256 as wasmSha256 } from '../wasm/stark.json';
+import vectors from './stark-vectors.json';
 
 type Message = { id: number; request: { op: string } };
 
@@ -112,5 +113,19 @@ describe('caller thread', () => {
     const queued = prover.identity();
     prover.terminate();
     await expect(queued).rejects.toThrow('Prover terminated');
+  }, 30_000);
+
+  it('takes the request as it was when called, as the worker does', async () => {
+    const [{ pi_bytes, ...public_inputs }] = vectors;
+    const file = { profile: 'P100', codec: 'mist-evm', proof: '0xdead', pi_bytes, public_inputs, prove_seconds: 0 };
+    const prover = await loadStarkProver({ wasm });
+    try {
+      const call = prover.verify(file as SpendProof);
+      file.profile = 'P128C';
+      expect((await call).valid).toBe(false);
+      await expect(prover.verify(file as SpendProof)).rejects.toThrow(/wrong proof profile/);
+    } finally {
+      prover.terminate();
+    }
   }, 30_000);
 });

@@ -99,6 +99,16 @@ export async function createGrinder() {
   const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter || adapter.info?.isFallbackAdapter) throw Error('Hardware WebGPU unavailable');
   const device = await adapter.requestDevice();
+  try {
+    return await checkedGrinder(adapter, device);
+  } catch (e) {
+    device.destroy();
+    throw e;
+  }
+}
+
+/** Build the pipelines on `device` and check both against the CPU. */
+async function checkedGrinder(adapter: GPUAdapter, device: GPUDevice) {
   let lost = false;
   void device.lost.then(() => {
     lost = true;
