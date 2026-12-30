@@ -1,5 +1,5 @@
 {
-  "sha256": "d2a908c5d0b815330aa5a6ea91a26bb1e97886b955b678dcfa44da950ebe9e65",
+  "sha256": "341fab02013e0544b71e6b4a087959d616f83629ac3a30eec5ce6c5dc6ff22e5",
   "defaultProfile": "P100",
   "profiles": {
     "P100": {
@@ -10,7 +10,7 @@
   },
   "builtFrom": {
     "repo": "core",
-    "commit": "27b409f4d3666107e3e591ec762bc7653d62bcd8"
+    "commit": "363406adddb3e1d9783826b936b64b494c4f5ea2"
   },
   "stwo": "d5a6afa9be3bea86032156401d37c079ddd3204d"
 }
