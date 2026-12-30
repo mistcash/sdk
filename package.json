@@ -30,7 +30,9 @@
     "dist",
     "wasm"
   ],
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/stark-worker.js"
+  ],
   "engines": {
     "node": ">=22.12.0"
   },
