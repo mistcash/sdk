@@ -24,11 +24,13 @@ async function callerThread(wasm: Uint8Array, webgpu?: boolean): Promise<Transpo
   let stopped = false;
   let queue = Promise.resolve();
   return {
-    send(request) {
+    async send(request) {
+      // Copy the request before it waits its turn, as postMessage does. The caller may change its own.
+      const copy = JSON.parse(JSON.stringify(request)) as Request;
       const next = queue.then(async () => {
         if (stopped) throw Error('Prover terminated');
-        if (request.op === 'backend') return { result: local.backend() } as Reply;
-        return local.call(request);
+        if (copy.op === 'backend') return { result: local.backend() } as Reply;
+        return local.call(copy);
       });
       queue = next.then(
         () => {},
