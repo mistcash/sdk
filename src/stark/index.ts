@@ -11,7 +11,7 @@ import {
 import { amount, withdrawalAddress, word } from './fields.js';
 import { openTransport } from './transport.js';
 import type { Reply } from './transport.js';
-import type { Backend, Timing } from './runtime.js';
+import type { Backend } from './runtime.js';
 export { starkConfigIds, starkDefaultProfile, starkProfiles } from './bindings.generated.js';
 export { quoteStarkWithdrawal } from './withdrawal.js';
 export type { StarkWithdrawal } from './withdrawal.js';
