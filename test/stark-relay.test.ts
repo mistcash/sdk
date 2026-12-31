@@ -58,7 +58,7 @@ describe('relay payload', () => {
     const payloads = [
       relayPayload(chainId, router, terms),
       relayPayload(chainId + 1n, router, terms),
-      relayPayload(chainId, relayer, terms),
+      relayPayload(chainId, '0x4444444444444444444444444444444444444444', terms),
       relayPayload(chainId, router, { ...terms, relayer: recipient }),
       relayPayload(chainId, router, { ...terms, relayerFee: 2n }),
       relayPayload(chainId, router, { ...terms, recipient: zeroAddress }),
@@ -77,6 +77,8 @@ describe('relay payload', () => {
     expect(() => relayPayload(chainId, router, { ...terms, recipient: badChecksum })).toThrow(/address/);
     expect(() => relayPayload(chainId, router, { ...terms, relayerFee: -1n })).toThrow(/uint256/);
     expect(() => relayPayload(chainId, router, { ...terms, memo: '0x01' })).toThrow(/bytes32/);
+    for (const paid of [{ relayer: router }, { recipient: router }])
+      expect(() => relayPayload(chainId, router, { ...terms, ...paid })).toThrow(/router cannot be paid/);
   });
 });
 
@@ -95,6 +97,12 @@ describe('withRelayFee', () => {
     expect(request.withdraw_to).toBe(router);
     expect(request.outputs.map((o) => o.amount)).toEqual(['0', '8600']);
     expect(request.tx_payload).toBe(relayPayload(chainId, router, terms));
+  });
+
+  it('takes the fee from the named change output and drops its stale note', () => {
+    const change = { ...note('9000', 2), note: toHex(5, { size: 32 }), nullifier: toHex(6, { size: 32 }) };
+    const { request } = withRelayFee(transfer({ outputs: [change, note('500', 1)] }), { ...opts, change: 0 });
+    expect(request.outputs).toEqual([note('8000', 2), note('500', 1)]);
   });
 
   it('does not change the input request', () => {
@@ -182,7 +190,8 @@ describe('encodeRelay', () => {
     for (const changed of [{ relayer: recipient }, { relayerFee: 999n }, { recipient: relayer }, { memo: zeroHash }])
       expect(() => encodeRelay(proofOf(), { ...relay, terms: { ...terms, ...changed } })).toThrow(/other relay terms/);
     expect(() => encodeRelay(proofOf(), { ...relay, chainId: 1n })).toThrow(/other relay terms/);
-    expect(() => encodeRelay(proofOf(), { ...relay, router: relayer })).toThrow(/other relay terms/);
+    expect(() => encodeRelay(proofOf(), { ...relay, router: '0x4444444444444444444444444444444444444444' }))
+      .toThrow(/other relay terms/);
   });
 
   it('refuses a spend the router would reject', () => {

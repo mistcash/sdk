@@ -12,13 +12,15 @@ export type RelayTerms = {
   relayerFee: bigint;
   /** Gets what is left after the relayer fee. Zero for a private transfer. */
   recipient: Address;
-  /** 32 bytes for the sender's own use. The router binds them and never reads them. */
+  /** 32 public bytes for the sender's own use. Encrypt anything private. The router never reads them. */
   memo: Hex;
 };
 
-function checkTerms(terms: RelayTerms) {
+function checkTerms(router: Address, terms: RelayTerms) {
+  withdrawalAddress(router);
   withdrawalAddress(terms.relayer);
   if (terms.recipient !== zeroAddress) withdrawalAddress(terms.recipient);
+  if ([terms.relayer, terms.recipient].some((to) => isAddressEqual(to, router))) throw Error('The router cannot be paid');
   if (typeof terms.relayerFee !== 'bigint' || terms.relayerFee < 0n || terms.relayerFee >= 1n << 256n)
     throw Error('Expected a uint256 relayer fee');
   word(terms.memo);
@@ -27,8 +29,7 @@ function checkTerms(terms: RelayTerms) {
 /** `RelayRouter.payload(terms)` as the 32-byte `tx_payload` of a spend request. */
 export function relayPayload(chainId: bigint, router: Address, terms: RelayTerms): Hex {
   if (typeof chainId !== 'bigint' || chainId <= 0n) throw Error('Expected a chain ID');
-  withdrawalAddress(router);
-  checkTerms(terms);
+  checkTerms(router, terms);
   return keccak256(
     encodeAbiParameters(
       [
@@ -56,7 +57,7 @@ export type RelayFee = {
   reserveFee: { feeBps: bigint; denominator: bigint };
   /** Reject a fee whose net after the reserve fee is below this. Defaults to 1. */
   minRelayerFee?: bigint;
-  /** 32 bytes to bind to the spend. Defaults to zero. */
+  /** 32 public bytes to bind to the spend. Encrypt anything private. Defaults to zero. */
   memo?: Hex;
 };
 
@@ -86,14 +87,14 @@ export function withRelayFee(request: SpendRequest, opts: RelayFee): { request: 
   const recipient = request.withdraw_to ?? zeroAddress;
   if (withdrawn < 0n) throw Error('The outputs exceed the inputs');
   if (withdrawn > 0n !== (recipient !== zeroAddress)) throw Error('Set withdraw_to exactly when the spend withdraws');
-  const left = amount(request.outputs[opts.change].amount) - fee;
+  const change = request.outputs[opts.change];
+  const left = amount(change.amount) - fee;
   if (left < 0n) throw Error('Change cannot cover the fee');
 
   const terms: RelayTerms = { relayer: opts.relayer, relayerFee, recipient, memo: opts.memo ?? zeroHash };
   const tx_payload = relayPayload(opts.chainId, opts.router, terms);
-  if ([terms.relayer, recipient].some((to) => isAddressEqual(to, opts.router))) throw Error('The router cannot be paid');
   const outputs: SpendRequest['outputs'] = [...request.outputs];
-  outputs[opts.change] = { ...outputs[opts.change], amount: left.toString() };
+  outputs[opts.change] = { owner_commitment: change.owner_commitment, amount: left.toString() };
   return { terms, request: { ...request, outputs, withdraw_to: opts.router, tx_payload } };
 }
 
