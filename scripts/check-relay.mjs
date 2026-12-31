@@ -42,6 +42,9 @@ async function send(signer, to, data) {
   return receipt;
 }
 
+const setFee = (feeBps) =>
+  send(deployer, reserve, encodeFunctionData({ abi: starkReserveAbi, functionName: 'setFee', args: [feeBps] }));
+
 const core = resolve(import.meta.dirname, '..', process.env.MIST_CORE ?? '../core');
 const { bytecode } = JSON.parse(readFileSync(join(core, 'contracts/build/RelayRouter.sol/RelayRouter.json'), 'utf8'));
 const { contractAddress: router } = await send(
@@ -112,10 +115,18 @@ try {
   const forged = encodeFunctionData({
     abi: starkRelayRouterAbi, functionName: 'relay', args: [...args.slice(0, 3), { ...transfer.terms, relayer: copier.address }],
   });
-  await assert.rejects(client.call({ account: relayer, to: router, data: forged }), (e) => {
-    assert.equal(e.walk((cause) => cause.data)?.data, toFunctionSelector('PayloadMismatch()'));
-    return true;
-  });
+  const refuses = (data, error) =>
+    assert.rejects(client.call({ account: relayer, to: router, data }), (e) => {
+      assert.equal(e.walk((cause) => cause.data)?.data.slice(0, 10), toFunctionSelector(error));
+      return true;
+    });
+  await refuses(forged, 'PayloadMismatch()');
+  // A changed reserve fee breaks the terms in either direction.
+  await setFee(0n);
+  await refuses(transfer.call.data, 'ZeroRecipient()');
+  await setFee(100n);
+  await refuses(transfer.call.data, 'FeeAboveReceived(uint256,uint256)');
+  await setFee(reserveFee.feeBps);
   let before = [await balance(relayer.address), await balance(recipient)];
   await send(relayer, transfer.call.to, transfer.call.data);
   assert.equal(await balance(relayer.address), before[0] + net(50_000n));
@@ -139,12 +150,14 @@ try {
   assert.equal(await balance(copier.address), before[2]);
   assert.equal(await balance(router), 0n);
 
-  // The same withdrawal through `relay`.
+  // Through `relay`, after the reserve fee rises: the relayer's fee is fixed and the recipient gets less.
   const last = await prove(withdrawal.kept, 0n, 1_000_000n, 40_000n);
   before = [await balance(relayer.address), await balance(recipient)];
+  await setFee(100n);
   await send(relayer, last.call.to, last.call.data);
+  await setFee(reserveFee.feeBps);
   assert.equal(await balance(relayer.address), before[0] + net(40_000n));
-  assert.equal(await balance(recipient), before[1] + net(1_040_000n) - net(40_000n));
+  assert.equal(await balance(recipient), before[1] + (1_040_000n * 99n) / 100n - net(40_000n));
   assert.equal(await balance(router), 0n);
   await holds(withdrawal.kept, last.kept);
   console.log('Withdrawals relayed and settled.');

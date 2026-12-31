@@ -83,14 +83,16 @@ A reserve either requires registration or does not. `Reserve.registrationRequire
 
 ## Relayed spends
 
-A relayer can submit a spend to a `RelayRouter` and take its fee from the withdrawal, so the spender needs no wallet with gas. The spend withdraws to the router, and `tx_payload` commits to the relay terms: relayer, relayer fee, recipient and a 32-byte memo for the sender's own use.
+A relayer can submit a spend to a `RelayRouter` and take its fee from the withdrawal, so the spender needs no wallet with gas. The spend withdraws to the router and is authorised by the owner secret (`auth_done: true`). Its `tx_payload` commits to the relay terms: relayer, relayer fee, recipient and a 32-byte memo for the sender. The terms are public, so encrypt anything private in the memo.
 
-1. `withRelayFee(request, { chainId, router, relayer, fee, change, reserveFee, memo })` returns `{ request, terms }`. It takes `fee` out of the `change` output and adds it to the withdrawal. A private transfer withdraws only the fee, and `terms.recipient` is zero. A withdrawal sends the router its amount plus `fee`, and `terms.recipient` is the request's `withdraw_to`. `terms.relayerFee` is `fee` minus the reserve fee, so read `feeBps()` and `FEE_DENOMINATOR()` from the reserve first. The relay reverts if that fee has risen by the time it lands.
-2. The change note holds less than before. Rebuild it with `prover.note`, the same `blinding` and the new amount from `request.outputs`, and store it before you submit.
+1. Read `feeBps()` and `FEE_DENOMINATOR()` from the reserve. `withRelayFee(request, { chainId, router, relayer, fee, change, reserveFee, memo })` returns `{ request, terms }`. It takes `fee` out of the `change` output and adds it to the withdrawal. A private transfer withdraws only the fee, and `terms.recipient` is zero. A withdrawal sends the router its amount plus `fee`, and `terms.recipient` is the request's `withdraw_to`. The reserve cap applies to that sum, so quote the preview of the returned request. `terms.relayerFee` is `fee` minus the reserve fee.
+2. The change note holds less than before. Rebuild it with `prover.note`, the same `blinding` and the new amount from `request.outputs`.
 3. Prove the returned request with `prover.prove`.
-4. `encodeRelay(proof, { chainId, router, terms })` returns `{ to, data }` for `RelayRouter.relay`. It rejects terms the proof does not commit to.
+4. Store the change note and `terms`, then submit. `encodeRelay(proof, { chainId, router, terms })` returns `{ to, data }` for `RelayRouter.relay`. It rejects terms the proof does not commit to.
 
-Anyone who sees a relay can send its proof straight to the Chamber. The router then holds the withdrawal under the spend's `nullifier1` until someone calls `settle(nullifier1, terms)`, which pays the same relayer and recipient. Keep `terms` until the relay confirms. `starkRelayRouterAbi` in `@mistcash/sdk/abi` holds the router's functions, event and errors.
+If the reserve fee changes before the relay lands, a private transfer reverts and needs a new proof. A withdrawal still pays the relayer in full while enough arrives, and the recipient bears the difference.
+
+A proof stays valid until its inputs are spent, even after a relayer reports an error. Anyone who sees it can also send it straight to the Chamber. The router then holds the withdrawal under the spend's `nullifier1` until someone calls `settle(nullifier1, terms)`, which pays the same relayer and recipient. Keep the change note and `terms` of every attempt until the inputs are spent and the router has paid out. `starkRelayRouterAbi` in `@mistcash/sdk/abi` holds the router's functions, event and errors.
 
 ## Local performance and verification
 
