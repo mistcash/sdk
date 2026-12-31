@@ -15,9 +15,10 @@ import type { Backend } from './runtime.js';
 export { starkConfigIds, starkDefaultProfile, starkProfiles } from './bindings.generated.js';
 export { quoteStarkWithdrawal } from './withdrawal.js';
 export type { StarkWithdrawal } from './withdrawal.js';
+export { encodeRelay, relayPayload, withRelayFee } from './relay.js';
+export type { RelayFee, RelayTerms } from './relay.js';
 export * from './deployments.generated.js';
 export type { Backend, Timing } from './runtime.js';
-export * from './relay.js';
 
 export type Profile = typeof starkDefaultProfile;
 export type OwnerKey = { owner: Hex; owner_secret: Hex };

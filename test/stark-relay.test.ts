@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { decodeFunctionData, getAddress, keccak256, toHex, zeroAddress } from 'viem';
-import { encodeRelay, relayPayload, relayRouterCalls, withRelayFee } from '../src/stark/index.js';
+import { decodeFunctionData, getAddress, toHex, zeroAddress, zeroHash } from 'viem';
+import { encodeRelay, encodeStarkPublic, relayPayload, withRelayFee } from '../src/stark/index.js';
+import { starkRelayRouterAbi } from '../src/stark/abi.generated.js';
 import type { Note, SpendInputs, SpendProof, SpendRequest } from '../src/stark/index.js';
 
 const vectors = JSON.parse(readFileSync(new URL('./stark-vectors.json', import.meta.url), 'utf8')) as (SpendInputs &
@@ -10,166 +11,185 @@ const vectors = JSON.parse(readFileSync(new URL('./stark-vectors.json', import.m
 const router = '0x1111111111111111111111111111111111111111' as const;
 const relayer = '0x2222222222222222222222222222222222222222' as const;
 const recipient = '0x3333333333333333333333333333333333333333' as const;
+const memo = toHex(77n, { size: 32 });
+const badChecksum = '0x787bc77F1700DCE0f8c1581c18A12d3153D1b150';
 const chainId = 31337n;
-const reserveFee = { feeBps: 25n, denominator: 10000n };
 
 const note = (amount: string, tag: number) =>
   ({ amount, owner_commitment: toHex(tag, { size: 32 }) }) as Pick<Note, 'amount' | 'owner_commitment'>;
-const base = (extra: Partial<SpendRequest> = {}) =>
+/** Spends 9,500 into 500 and 9,000, so it withdraws nothing. */
+const transfer = (extra: Partial<SpendRequest> = {}) =>
   ({
-    inputs: [{} as Note, {} as Note],
+    inputs: [note('9500', 3), note('0', 4)] as Note[],
     outputs: [note('500', 1), note('9000', 2)],
     auth_done: true,
     tx_leaves: [],
     zkstate_leaves: [],
-    reserve_config: toHex(0, { size: 32 }),
+    reserve_config: zeroHash,
     ...extra,
   }) as SpendRequest;
+/** Spends 9,500 into 9,000 and withdraws the other 500. */
+const withdrawal = (extra: Partial<SpendRequest> = {}) =>
+  transfer({ outputs: [note('0', 1), note('9000', 2)], withdraw_to: recipient, ...extra });
 const opts = {
   chainId,
   router,
   relayer,
   fee: '1000',
   change: 1 as const,
-  reserveFee,
+  reserveFee: { feeBps: 25n, denominator: 10000n },
 };
 
 describe('relay payload', () => {
-  it('matches independently computed vectors', () => {
-    const terms = { relayer, relayerFee: 12345n, recipient };
-    // keccak256(abi.encode(31337, router, relayer, 12345, recipient)) computed with cast
-    expect(relayPayload(chainId, router, terms)).toBe(
-      '0x31918b460bd7595cea57157d005841411137206e45503c04bd29f3356c83bce9',
-    );
-    // Same preimage assembled by hand: five 32-byte words.
-    const word = (h: string) => h.replace('0x', '').toLowerCase().padStart(64, '0');
-    const preimage = `0x${word(toHex(chainId))}${word(router)}${word(relayer)}${word(toHex(12345n))}${word(recipient)}`;
-    expect(relayPayload(chainId, router, terms)).toBe(keccak256(preimage as `0x${string}`));
+  it('matches keccak256(abi.encode(...)) computed with cast', () => {
+    expect(relayPayload(chainId, router, { relayer, relayerFee: 12345n, recipient, memo })).toBe('0x5c7fb897b5d316a5c29669106f183d802c8c8d6f4430d79d1dfb1de685b10aa9');
     expect(
       relayPayload(1n, '0x5FbDB2315678afecb367f032d93F642f64180aa3', {
         relayer: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
         relayerFee: 1000000n,
         recipient: zeroAddress,
+        memo: zeroHash,
       }),
-    ).toBe('0x0216b99c2d5e0d137827e76e60f71558169f6eaed5edb6eba833fae1a324ec90');
+    ).toBe('0x34b3b7bdac3aa211e418d4ee77fa5c461aa1775fabf89cc54c1eb75716f989da');
   });
 
   it('commits to every field', () => {
-    const terms = { relayer, relayerFee: 1n, recipient };
-    const p = relayPayload(chainId, router, terms);
-    expect(relayPayload(chainId + 1n, router, terms)).not.toBe(p);
-    expect(relayPayload(chainId, relayer, terms)).not.toBe(p);
-    expect(relayPayload(chainId, router, { ...terms, relayer: router })).not.toBe(p);
-    expect(relayPayload(chainId, router, { ...terms, relayerFee: 2n })).not.toBe(p);
-    expect(relayPayload(chainId, router, { ...terms, recipient: zeroAddress })).not.toBe(p);
-    expect(() => relayPayload(chainId, '0x12' as never, terms)).toThrow(/address/);
+    const terms = { relayer, relayerFee: 1n, recipient, memo };
+    const payloads = [
+      relayPayload(chainId, router, terms),
+      relayPayload(chainId + 1n, router, terms),
+      relayPayload(chainId, relayer, terms),
+      relayPayload(chainId, router, { ...terms, relayer: recipient }),
+      relayPayload(chainId, router, { ...terms, relayerFee: 2n }),
+      relayPayload(chainId, router, { ...terms, recipient: zeroAddress }),
+      relayPayload(chainId, router, { ...terms, memo: zeroHash }),
+    ];
+    expect(new Set(payloads).size).toBe(payloads.length);
+  });
+
+  it('rejects malformed terms', () => {
+    const terms = { relayer, relayerFee: 1n, recipient, memo };
+    expect(() => relayPayload(0n, router, terms)).toThrow(/chain ID/);
+    for (const bad of ['0x12', badChecksum, zeroAddress] as const) {
+      expect(() => relayPayload(chainId, bad, terms)).toThrow(/address/);
+      expect(() => relayPayload(chainId, router, { ...terms, relayer: bad })).toThrow(/address/);
+    }
+    expect(() => relayPayload(chainId, router, { ...terms, recipient: badChecksum })).toThrow(/address/);
+    expect(() => relayPayload(chainId, router, { ...terms, relayerFee: -1n })).toThrow(/uint256/);
+    expect(() => relayPayload(chainId, router, { ...terms, memo: '0x01' })).toThrow(/bytes32/);
   });
 });
 
 describe('withRelayFee', () => {
-  it('adds a fee leg to a private transfer and reduces change', () => {
-    const { request, terms } = withRelayFee(base(), opts);
-    expect(terms).toEqual({
-      relayer,
-      relayerFee: 998n,
-      recipient: zeroAddress,
-    });
+  it('adds a fee-only withdrawal to a private transfer and reduces change', () => {
+    const { request, terms } = withRelayFee(transfer(), { ...opts, memo });
+    expect(terms).toEqual({ relayer, relayerFee: 998n, recipient: zeroAddress, memo });
     expect(request.withdraw_to).toBe(router);
     expect(request.tx_payload).toBe(relayPayload(chainId, router, terms));
-    expect(request.outputs.map((o) => o.amount)).toEqual(['500', '8000']);
-    expect(request.outputs[1].owner_commitment).toBe(toHex(2, { size: 32 }));
+    expect(request.outputs).toEqual([note('500', 1), note('8000', 2)]);
   });
 
-  it('moves a public withdrawal to the router with the fee added', () => {
-    const { request, terms } = withRelayFee(base({ withdraw_to: recipient }), {
-      ...opts,
-      change: 0,
-      fee: '400',
-    });
-    expect(terms).toEqual({ relayer, relayerFee: 399n, recipient });
+  it('moves a withdrawal to the router with the fee added', () => {
+    const { request, terms } = withRelayFee(withdrawal(), { ...opts, fee: '400' });
+    expect(terms).toEqual({ relayer, relayerFee: 399n, recipient, memo: zeroHash });
     expect(request.withdraw_to).toBe(router);
-    expect(request.outputs.map((o) => o.amount)).toEqual(['100', '9000']);
+    expect(request.outputs.map((o) => o.amount)).toEqual(['0', '8600']);
     expect(request.tx_payload).toBe(relayPayload(chainId, router, terms));
   });
 
   it('does not change the input request', () => {
-    const req = base();
-    withRelayFee(req, opts);
-    expect(req.withdraw_to).toBeUndefined();
-    expect(req.outputs[1].amount).toBe('9000');
+    const request = transfer();
+    withRelayFee(request, opts);
+    expect(request).toEqual(transfer());
   });
 
-  it('throws on unsafe requests', () => {
-    expect(() => withRelayFee(base({ tx_payload: toHex(1, { size: 32 }) }), opts)).toThrow(/tx_payload/);
-    expect(() => withRelayFee(base({ auth_done: false }), opts)).toThrow(/secret/);
-    expect(() => withRelayFee(base(), { ...opts, fee: '9001' })).toThrow(/Change/);
-    expect(() => withRelayFee(base(), { ...opts, minRelayerFee: 999n })).toThrow(/below/);
-    expect(() =>
-      withRelayFee(base(), {
-        ...opts,
-        fee: '1',
-        reserveFee: { feeBps: 10000n, denominator: 10000n },
-      }),
-    ).toThrow(/below/);
-    expect(() => withRelayFee(base(), { ...opts, fee: '0' })).toThrow(/fee/);
-    expect(() =>
-      withRelayFee(base(), {
-        ...opts,
-        reserveFee: { feeBps: 1n, denominator: 0n },
-      }),
-    ).toThrow(/reserve/);
+  it('refuses a withdrawal without a recipient, whose remainder the relayer could take', () => {
+    expect(() => withRelayFee(withdrawal({ withdraw_to: undefined }), opts)).toThrow(/withdraw_to/);
+    expect(() => withRelayFee(withdrawal({ withdraw_to: zeroAddress }), opts)).toThrow(/withdraw_to/);
+    expect(() => withRelayFee(transfer({ withdraw_to: recipient }), opts)).toThrow(/withdraw_to/);
+    expect(() => withRelayFee(transfer({ inputs: [note('9499', 3), note('0', 4)] as SpendRequest['inputs'] }), opts))
+      .toThrow(/exceed/);
   });
 
-  it('accepts a zero payload as unset', () => {
-    expect(() => withRelayFee(base({ tx_payload: toHex(0, { size: 32 }) }), opts)).not.toThrow();
+  it('refuses to pay the router, which could not pass the money on', () => {
+    expect(() => withRelayFee(withdrawal({ withdraw_to: router }), opts)).toThrow(/router/);
+    expect(() => withRelayFee(transfer(), { ...opts, relayer: router })).toThrow(/router/);
+  });
+
+  it('refuses an unusable fee or request', () => {
+    expect(() => withRelayFee(transfer({ tx_payload: memo }), opts)).toThrow(/memo/);
+    expect(() => withRelayFee(transfer({ tx_payload: zeroHash }), opts)).not.toThrow();
+    expect(() => withRelayFee(transfer({ auth_done: false }), opts)).toThrow(/secret/);
+    expect(() => withRelayFee(transfer(), { ...opts, change: 2 as never })).toThrow(/change/);
+    expect(() => withRelayFee(transfer(), { ...opts, fee: '9001' })).toThrow(/Change/);
+    expect(() => withRelayFee(transfer(), { ...opts, minRelayerFee: 999n })).toThrow(/below/);
+    expect(() => withRelayFee(transfer(), { ...opts, fee: '0', minRelayerFee: 0n })).toThrow(/below/);
+    for (const fee of ['', '-1', '01', '0x10', String(1n << 120n)])
+      expect(() => withRelayFee(transfer(), { ...opts, fee })).toThrow(/decimal/);
+    const all = { feeBps: 10000n, denominator: 10000n };
+    expect(() => withRelayFee(transfer(), { ...opts, reserveFee: all })).toThrow(/below/);
+    for (const reserveFee of [{ feeBps: 1n, denominator: 0n }, { feeBps: 2n, denominator: 1n }])
+      expect(() => withRelayFee(transfer(), { ...opts, reserveFee })).toThrow(/reserve fee/);
   });
 });
 
 describe('encodeRelay', () => {
-  it('decodes back to the spend inputs and terms', () => {
-    const terms = { relayer, relayerFee: 998n, recipient: zeroAddress };
-    for (const { pi_bytes, ...p } of vectors) {
-      const proof: SpendProof = {
-        profile: 'P100',
-        codec: 'mist-evm',
-        proof: toHex(7, { size: 96 }),
-        pi_bytes,
-        public_inputs: p,
-        prove_seconds: 0,
-      };
-      const call = encodeRelay(proof, terms, router);
-      expect(call.to).toBe(router);
-      const d = decodeFunctionData({ abi: relayRouterCalls, data: call.data });
-      expect(d.functionName).toBe('relay');
-      const [bytes, inputs, auditor, t] = d.args as unknown as [string, Record<string, unknown>, string, unknown];
-      expect(bytes).toBe(proof.proof);
-      expect(inputs).toMatchObject({
-        nullifier1: BigInt(p.nullifier1),
-        withdrawAmount: BigInt(p.withdraw_amount),
-        withdrawTo: getAddress(p.withdraw_to),
-        txPayload: BigInt(p.tx_payload),
-        authDone: p.auth_done === 1,
-      });
-      expect(auditor).toBe(p.auditor_data);
-      expect(t).toEqual(terms);
-    }
-  });
-
-  it('rejects mismatched proofs and bad terms', () => {
-    const { pi_bytes, ...p } = vectors[0];
-    const proof = {
+  const terms = { relayer, relayerFee: 998n, recipient, memo };
+  const relay = { chainId, router, terms };
+  function proofOf(change: Partial<SpendInputs> = {}): SpendProof {
+    const { pi_bytes: _, ...vector } = vectors[0];
+    const public_inputs: SpendInputs = {
+      ...vector,
+      owner: zeroHash,
+      auth_done: 1,
+      withdraw_amount: '1000',
+      withdraw_to: router,
+      tx_payload: relayPayload(chainId, router, terms),
+      ...change,
+    };
+    return {
       profile: 'P100',
       codec: 'mist-evm',
       proof: toHex(7, { size: 96 }),
-      pi_bytes,
-      public_inputs: p,
+      pi_bytes: encodeStarkPublic(public_inputs),
+      public_inputs,
       prove_seconds: 0,
-    } as SpendProof;
-    const terms = { relayer, relayerFee: 1n, recipient };
-    expect(() =>
-      encodeRelay({ ...proof, public_inputs: { ...p, auth_done: p.auth_done ? 0 : 1 } }, terms, router),
-    ).toThrow(/disagree/);
-    expect(() => encodeRelay(proof, { ...terms, relayer: '0x1' as never }, router)).toThrow(/address/);
-    expect(() => encodeRelay(proof, terms, '0x1' as never)).toThrow(/address/);
+    };
+  }
+
+  it('decodes back to the spend and its terms', () => {
+    const proof = proofOf();
+    const call = encodeRelay(proof, relay);
+    expect(call.to).toBe(router);
+    const { functionName, args } = decodeFunctionData({ abi: starkRelayRouterAbi, data: call.data });
+    expect(functionName).toBe('relay');
+    const p = proof.public_inputs;
+    expect(args).toEqual([
+      proof.proof,
+      expect.objectContaining({
+        nullifier1: BigInt(p.nullifier1),
+        withdrawAmount: 1000n,
+        withdrawTo: getAddress(router),
+        txPayload: BigInt(p.tx_payload),
+        authDone: true,
+      }),
+      p.auditor_data,
+      terms,
+    ]);
+  });
+
+  it('refuses terms the proof does not commit to', () => {
+    for (const changed of [{ relayer: recipient }, { relayerFee: 999n }, { recipient: relayer }, { memo: zeroHash }])
+      expect(() => encodeRelay(proofOf(), { ...relay, terms: { ...terms, ...changed } })).toThrow(/other relay terms/);
+    expect(() => encodeRelay(proofOf(), { ...relay, chainId: 1n })).toThrow(/other relay terms/);
+    expect(() => encodeRelay(proofOf(), { ...relay, router: relayer })).toThrow(/other relay terms/);
+  });
+
+  it('refuses a spend the router would reject', () => {
+    expect(() => encodeRelay(proofOf({ withdraw_to: recipient }), relay)).toThrow(/pay this router/);
+    expect(() => encodeRelay(proofOf({ withdraw_amount: '0' }), relay)).toThrow(/pay this router/);
+    expect(() => encodeRelay(proofOf({ auth_done: 0 }), relay)).toThrow(/pay this router/);
+    expect(() => encodeRelay({ ...proofOf(), pi_bytes: proofOf({ withdraw_amount: '1' }).pi_bytes }, relay))
+      .toThrow(/disagree/);
   });
 });
