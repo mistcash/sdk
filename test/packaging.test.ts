@@ -76,6 +76,13 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
       }
     `], { cwd: dir });
 
+    // A page can host the prover from its own worker file, which imports ours for its message handler.
+    writeFileSync(join(dir, 'host-worker.js'), "import '@mistcash/sdk/stark-worker.js';\n");
+    writeFileSync(join(dir, 'tsup.config.js'),
+      "module.exports = { entry: ['host-worker.js'], format: ['esm'], noExternal: [/.*/], outExtension: () => ({ js: '.mjs' }) };\n");
+    execFileSync(process.execPath, [join(root, 'node_modules/tsup/dist/cli-default.js')], { cwd: dir, stdio: 'pipe' });
+    expect(readFileSync(join(dir, 'dist/host-worker.mjs'), 'utf8')).toContain('self.onmessage');
+
     // A fresh WASM manifest can be paired with a stale main bundle or worker.
     const installed = join(dir, 'node_modules/@mistcash/sdk');
     mkdirSync(join(installed, 'scripts'));
