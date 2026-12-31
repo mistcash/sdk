@@ -22,6 +22,7 @@ const wasm = readFileSync(new URL('../wasm/mist-stark.wasm', import.meta.url));
 it('derives every note, nullifier, Chamber ID and user leaf of the shared vectors', async () => {
   const prover = await loadStarkProver({ wasm });
   let leaves = 0;
+  let nullifiers = 0;
   try {
     for (const v of vectors) {
       expect(await prover.chamberId(BigInt(v.chain_id), v.proxy), v.name).toBe(v.chamber_id);
@@ -33,12 +34,15 @@ it('derives every note, nullifier, Chamber ID and user leaf of the shared vector
         const spec = { chamber_id: v.chamber_id, reserve: v.reserve, asset: v.token, amount, owner, blinding };
         const made = await prover.note(spec);
         expect(made, v.name).toMatchObject({ custody: v.custody, owner_commitment, note });
-        if (nullifier) expect(made.nullifier, v.name).toBe(nullifier);
+        if (!nullifier) continue;
+        expect(made.nullifier, v.name).toBe(nullifier);
+        nullifiers++;
       }
     }
   } finally {
     prover.terminate();
   }
   expect(vectors.length).toBe(4);
+  expect(nullifiers).toBe(8);
   expect(leaves).toBeGreaterThan(0);
 });
