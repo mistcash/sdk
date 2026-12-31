@@ -11,7 +11,7 @@ import { anvil } from 'viem/chains';
 import { loadStarkProver, readStarkState, type Note } from '@mistcash/sdk';
 import { starkChamberAbi, starkReserveAbi } from '@mistcash/sdk/abi';
 
-// Only use a disposable, local e2e/run.sh --until deploy --keep directory.
+// Only use the run directory of a local devnet.
 const run = process.argv[2];
 assert(run, 'Usage: npm start -- <local run directory>');
 const read = (file: string) => readFileSync(join(run, file), 'utf8').trim();

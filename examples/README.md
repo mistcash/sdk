@@ -1,6 +1,6 @@
 # Run a local payment
 
-Build [the SDK](../README.md#run-a-payment-locally) and start a fresh local Chamber with the matching core checkout. Use only the test assets and keys from that run.
+Build [the SDK](../README.md) from its root with `npm ci && npm run build`, then start the [local devnet](node/README.md). Use only its test assets and keys.
 
 | Example | What to try |
 |---|---|

@@ -2,6 +2,12 @@
   "name": "@mistcash/sdk",
   "version": "0.8.0",
   "description": "STwo proofs and contract bindings for MIST payments on EVM.",
+  "homepage": "https://docs.mist.cash/sdk/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mistcash/sdk.git"
+  },
+  "bugs": "https://github.com/mistcash/sdk/issues",
   "license": "MIT",
   "type": "module",
   "main": "./dist/stark.js",
@@ -26,7 +32,11 @@
     "./stark-worker.js": "./dist/stark-worker.js",
     "./stark.json": "./wasm/stark.json"
   },
+  "bin": {
+    "mist-devnet": "devnet/cli.mjs"
+  },
   "files": [
+    "devnet",
     "dist",
     "wasm"
   ],

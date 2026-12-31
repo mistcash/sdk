@@ -13,6 +13,14 @@ if (
   profiles.some(([, p]) => !['configId', 'airId', 'preprocessedRoot'].every((k) => /^0x[0-9a-f]{64}$/i.test(p[k])))
 )
   throw Error('Expected a STARK manifest naming its default profile and each profile ID');
+// The devnet must run the contracts this prover was built for.
+const devnet = JSON.parse(readFileSync(new URL('../devnet/devnet.json', import.meta.url), 'utf8'));
+const { airId, configId } = manifest.profiles[manifest.defaultProfile];
+if (devnet.core !== manifest.builtFrom?.commit || devnet.airId !== airId || devnet.configId !== configId)
+  throw Error(
+    'devnet/devnet.json is from core ' + devnet.core + ', but wasm/stark.json is from ' + manifest.builtFrom?.commit +
+      '. Write it with e2e/devnet.sh --out devnet/devnet.json in that core checkout',
+  );
 if (process.env.npm_lifecycle_event === 'prepack') {
   // The entry and the worker each check the WASM digest. The files they load on first use do not.
   const files = ['stark.js', 'stark.d.ts', 'stark-worker.js', 'stark-runtime.js', 'stark-gpu.js', 'abi.js', 'abi.d.ts'];
