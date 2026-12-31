@@ -102,4 +102,6 @@ With WebGPU off, browsers supporting JSPI and at least four logical CPUs can use
 
 Run `npm run verify` to typecheck, build and test the package. With the matching core checkout, run `npm run stark:check -- --rebuild` and `npm run stark:proofs` to compare the contract ABIs, profiles, vectors and WASM, then verify the `P100` corpus and reject its tampered proofs and forged statements. Rebuilds require Foundry, Rust nightly-2026-01-15 with the wasm32-unknown-unknown target and Binaryen 132. Set `MIST_CORE` for a different source path. `wasm/stark.json` records the core commit the WASM was built from as `builtFrom`, and the rebuild check asserts it matches. Run `npm run sync:stark` to regenerate these files after changing core. Append `-- --abi-only` for an ABI-only change.
 
+`test/stark-vectors.json`, `test/hash-vectors.json` and `test/note-vectors.json` hold seeded values for public inputs, tagged BLAKE2b hashes, and notes with their messages. Use them to check another implementation. [Notes and hashes](https://docs.mist.cash/circuits/notes-and-hashes/) says what goes into each hash.
+
 Run `npm run stark:relay -- <run directory>` against the local deployment above. It deploys a `RelayRouter`, compares `relayPayload` with the contract and relays a private transfer and withdrawals with real proofs.

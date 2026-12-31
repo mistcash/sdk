@@ -151,12 +151,10 @@ sync(
 );
 console.log('STARK ABIs, configuration and WASM digest ' + (check ? 'checked' : 'updated'));
 
-const { scenarios } = JSON.parse(readFileSync(resolve(core, 'testdata/stwo/protocol_vectors.json')));
-sync(
-  'test/stark-vectors.json',
-  JSON.stringify(
-    scenarios.map((v) => v.public_inputs),
-    null,
-    2,
-  ) + '\n',
-);
+const vectors = (name) => JSON.parse(readFileSync(resolve(core, 'testdata/stwo', name), 'utf8'));
+const json = (value) => JSON.stringify(value, null, 2) + '\n';
+const { scenarios } = vectors('protocol_vectors.json');
+sync('test/stark-vectors.json', json(scenarios.map((v) => v.public_inputs)));
+// Seeded test values. No key in them owns anything.
+sync('test/hash-vectors.json', json(vectors('hash_vectors.json').domains));
+sync('test/note-vectors.json', json(scenarios.map(({ public_inputs, ...v }) => v)));
