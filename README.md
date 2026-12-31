@@ -2,21 +2,23 @@
 
 Prove and verify MIST payments with STwo under the `P100` profile. Import the generated contract ABIs from `@mistcash/sdk/abi` and use them with viem for deposits, reserve administration and settlement. Use test assets only.
 
-## Run a payment locally
-
-Check out the matching [core](https://github.com/mistcash/core) and SDK revisions in sibling directories. Use Node 22.12 or later. Follow the [core setup](https://github.com/mistcash/core#run-locally) and run these commands from the SDK checkout.
+**Documentation:** [docs.mist.cash](https://docs.mist.cash/). Start with [Install](https://docs.mist.cash/sdk/install/) and the [Quick start](https://docs.mist.cash/sdk/quick-start/).
 
 ```sh
-npm ci
-npm run build
-(cd ../core && e2e/run.sh --until deploy --keep)
+npm install @mistcash/sdk viem
 ```
 
-Pass the local run directory printed by the runner to the [Node walkthrough](examples/node/README.md). It registers a member, screens a deposit, proves a transfer and withdraws. Use the Chamber proxy address from the generated book. Keep keys and note openings private. Stop Anvil when finished.
+## Run a payment locally
 
-The [Vite React](examples/vite-react/README.md) and [Next.js](examples/nextjs/README.md) examples demonstrate the browser worker with a connected wallet.
+The package includes a local devnet for development and tests: the Chamber, its verifier, two reserves, mock assets and funded accounts on your own machine. It needs [Foundry](https://getfoundry.sh) v1.8.1 for Anvil, and Node 22.12 or later.
 
-For network deployments, `npm run deployments` reads the address books under `$MIST_CORE/deployments/stark/`. Rebuild, then use `DEPLOYMENTS[chainId]`. Run `npm run deployments:check` to check the generated addresses. A local run provides its own `book.json`.
+```sh
+npx -p @mistcash/sdk mist-devnet
+```
+
+It starts Anvil on a free port, or on the one you name, and replays the signed deployment in `devnet/devnet.json`. It prints a run directory with the RPC URL, the address book and test keys, and runs until Ctrl-C. Every start gives the same contracts at the same addresses with no other state. The keys are Anvil's public development keys, so never use them on another chain. The [local devnet](https://docs.mist.cash/sdk/local-devnet/) page lists the accounts.
+
+The [Node walkthrough](examples/node/README.md) registers a member, screens a deposit, proves a transfer and withdraws on it. The [Vite React](examples/vite-react/README.md) and [Next.js](examples/nextjs/README.md) examples demonstrate the browser worker with a connected wallet.
 
 ## Sepolia
 
@@ -29,7 +31,7 @@ The `P100` stack is live on Sepolia with test assets. `DEPLOYMENTS[11155111]` ho
 | `defaultReserve` (registration off) | `0x20A975848e07464627F8aD0D8cAEacEb2e65b5EB` |
 | `reserve` (registration required) | `0xAD39cC2F585CDbF63FEF6FAF776D7F4f7f7dcCe2` |
 
-Read the trees from the book's `deployBlock` (12385447).
+Read the trees from the book's `deployBlock` (12385447). `npm run deployments` regenerates the books from a core checkout and `npm run deployments:check` compares them.
 
 ## Load the prover
 
@@ -100,8 +102,8 @@ With WebGPU off, browsers supporting JSPI and at least four logical CPUs can use
 
 `prover.setup.ms` includes startup and `setup.keyMs` covers key setup in the packaged prover. A proof returns `timing.ms` including local verification, `timing.rounds`, `timing.memoryBytes` and GPU dispatch, transfer and wait counters in `timing.gpu`. The worker populates `timing.phases` for witness construction, proving, encoding, verification and serialisation. Nested phases overlap. Keep timings out of shared logs.
 
-Run `npm run verify` to typecheck, build and test the package. With the matching core checkout, run `npm run stark:check -- --rebuild` and `npm run stark:proofs` to compare the contract ABIs, profiles, vectors and WASM, then verify the `P100` corpus and reject its tampered proofs and forged statements. Rebuilds require Foundry, Rust nightly-2026-01-15 with the wasm32-unknown-unknown target and Binaryen 132. Set `MIST_CORE` for a different source path. `wasm/stark.json` records the core commit the WASM was built from as `builtFrom`, and the rebuild check asserts it matches. Run `npm run sync:stark` to regenerate these files after changing core. Append `-- --abi-only` for an ABI-only change.
+Run `npm run verify` to typecheck, build and test the package. With the matching core checkout, run `npm run stark:check -- --rebuild` and `npm run stark:proofs` to compare the contract ABIs, profiles, vectors and WASM, then verify the `P100` corpus and reject its tampered proofs and forged statements. Rebuilds require Foundry, Rust nightly-2026-01-15 with the wasm32-unknown-unknown target and Binaryen 132. Set `MIST_CORE` for a different source path. `wasm/stark.json` records the core commit the WASM was built from as `builtFrom`, and the rebuild check asserts it matches. Run `npm run sync:stark` to regenerate these files after changing core, and core's `e2e/devnet.sh --out` to rewrite `devnet/devnet.json`. The package refuses to build when the two name different core commits. Append `-- --abi-only` for an ABI-only change.
 
 `test/stark-vectors.json`, `test/hash-vectors.json` and `test/note-vectors.json` hold seeded values for public inputs, tagged BLAKE2b hashes, and notes with their messages. Use them to check another implementation. [Notes and hashes](https://docs.mist.cash/circuits/notes-and-hashes/) says what goes into each hash.
 
-Run `npm run stark:relay -- <run directory>` against the local deployment above. It deploys a `RelayRouter`, compares `relayPayload` with the contract and relays a private transfer and withdrawals with real proofs.
+Run `npm run stark:relay -- <run directory>` with a matching core checkout, against a local devnet. It deploys a `RelayRouter`, compares `relayPayload` with the contract and relays a private transfer and withdrawals with real proofs.
