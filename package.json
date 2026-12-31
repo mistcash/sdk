@@ -53,6 +53,7 @@
     "verify": "npm run typecheck && npm test",
     "sync:stark": "node scripts/sync-stark.mjs",
     "stark:proofs": "node scripts/check-stark-proofs.mjs",
+    "stark:relay": "node scripts/check-relay.mjs",
     "stark:check": "node scripts/sync-stark.mjs --check"
   },
   "peerDependencies": {

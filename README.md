@@ -83,13 +83,14 @@ A reserve either requires registration or does not. `Reserve.registrationRequire
 
 ## Relayed spends
 
-A relayer can submit a spend to a `RelayRouter` and take a fee, so the spender needs no gas wallet. The spend withdraws to the router, and `tx_payload` commits to the relayer, the relayer fee, the recipient, the chain and the router.
+A relayer can submit a spend to a `RelayRouter` and take its fee from the withdrawal, so the spender needs no wallet with gas. The spend withdraws to the router, and `tx_payload` commits to the relay terms: relayer, relayer fee, recipient and a 32-byte memo for the sender's own use.
 
-1. `withRelayFee(request, { chainId, router, relayer, fee, change, reserveFee })` returns `{ request, terms }`. It takes the gross `fee` out of the `change` output and adds it to the withdrawal to the router. A private transfer becomes a spend that pays only the fee, with a zero `terms.recipient`. A request that withdraws to an address withdraws that amount plus `fee` to the router, and `terms.recipient` holds the original address. `terms.relayerFee` is `fee` minus the reserve fee, from the reserve's `feeBps()` and `FEE_DENOMINATOR()`. The call throws for a request with a non-zero `tx_payload` or `auth_done: false`, for change below `fee`, and for a net fee below `minRelayerFee` (default 1).
-2. Prove the returned request with `prover.prove`.
-3. `encodeRelay(proof, terms, router)` returns `{ to, data }` for `RelayRouter.relay(proof, inputs, auditorData, terms)`.
+1. `withRelayFee(request, { chainId, router, relayer, fee, change, reserveFee, memo })` returns `{ request, terms }`. It takes `fee` out of the `change` output and adds it to the withdrawal. A private transfer withdraws only the fee, and `terms.recipient` is zero. A withdrawal sends the router its amount plus `fee`, and `terms.recipient` is the request's `withdraw_to`. `terms.relayerFee` is `fee` minus the reserve fee, so read `feeBps()` and `FEE_DENOMINATOR()` from the reserve first. The relay reverts if that fee has risen by the time it lands.
+2. The change note holds less than before. Rebuild it with `prover.note`, the same `blinding` and the new amount from `request.outputs`, and store it before you submit.
+3. Prove the returned request with `prover.prove`.
+4. `encodeRelay(proof, { chainId, router, terms })` returns `{ to, data }` for `RelayRouter.relay`. It rejects terms the proof does not commit to.
 
-`relayPayload(chainId, router, terms)` is `keccak256(abi.encode(chainId, router, relayer, relayerFee, recipient))` and matches `RelayRouter.payload(terms)`. `relayRouterCalls` holds the `relay` and `payload` ABI.
+Anyone who sees a relay can send its proof straight to the Chamber. The router then holds the withdrawal under the spend's `nullifier1` until someone calls `settle(nullifier1, terms)`, which pays the same relayer and recipient. Keep `terms` until the relay confirms. `starkRelayRouterAbi` in `@mistcash/sdk/abi` holds the router's functions, event and errors.
 
 ## Local performance and verification
 
@@ -98,3 +99,5 @@ With WebGPU off, browsers supporting JSPI and at least four logical CPUs can use
 `prover.setup.ms` includes startup and `setup.keyMs` covers key setup in the packaged prover. A proof returns `timing.ms` including local verification, `timing.rounds`, `timing.memoryBytes` and GPU dispatch, transfer and wait counters in `timing.gpu`. The worker populates `timing.phases` for witness construction, proving, encoding, verification and serialisation. Nested phases overlap. Keep timings out of shared logs.
 
 Run `npm run verify` to typecheck, build and test the package. With the matching core checkout, run `npm run stark:check -- --rebuild` and `npm run stark:proofs` to compare the contract ABIs, profiles, vectors and WASM, then verify the `P100` corpus and reject its tampered proofs and forged statements. Rebuilds require Foundry, Rust nightly-2026-01-15 with the wasm32-unknown-unknown target and Binaryen 132. Set `MIST_CORE` for a different source path. `wasm/stark.json` records the core commit the WASM was built from as `builtFrom`, and the rebuild check asserts it matches. Run `npm run sync:stark` to regenerate these files after changing core. Append `-- --abi-only` for an ABI-only change.
+
+Run `npm run stark:relay -- <run directory>` against the local deployment above. It deploys a `RelayRouter`, compares `relayPayload` with the contract and relays a private transfer and withdrawals with real proofs.
