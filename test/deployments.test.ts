@@ -30,9 +30,9 @@ it('syncs only STwo deployment books, rejects invalid fields and catches drift',
     mkdirSync(join(cwd, 'contracts/src/verifier'), { recursive: true });
     writeFileSync(join(cwd, 'contracts/src/verifier/MistSpendVerifier.sol'), '');
     mkdirSync(join(cwd, 'deployments'));
-    writeFileSync(join(cwd, 'deployments/296.json'), '{"registrar":"legacy"}');
+    writeFileSync(join(cwd, 'deployments/1.json'), '{"registrar":"unused"}');
     sync();
-    expect(generated()).not.toContain('296');
+    expect(generated()).not.toContain('unused');
     mkdirSync(join(cwd, 'deployments/stark'));
     writeFileSync(file, JSON.stringify(book));
     expect(() => sync('--check')).toThrow(/stale/);
