@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTestClient, http, parseAbi, publicActions, toHex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
-import { anvil } from 'viem/chains';
+import { foundry } from 'viem/chains';
 
 // Anvil's public development accounts. Anyone can sign for them: use them on this chain only.
 const mnemonic = 'test test test test test test test test test test test junk';
@@ -43,7 +43,8 @@ node.on('exit', () => stop(1));
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop(0));
 
 // Another node may hold the requested port, so send nothing until this Anvil says it listens.
-const listening = new Promise((done) => {
+const listening = new Promise((done, fail) => {
+  setTimeout(() => fail(Error('Anvil did not start within 30 seconds')), 30_000).unref();
   let output = '';
   node.stdout.on('data', (chunk) => {
     if (output === undefined) return;
@@ -57,7 +58,7 @@ const listening = new Promise((done) => {
 
 try {
   const rpc = 'http://127.0.0.1:' + (await listening);
-  const client = createTestClient({ chain: anvil, mode: 'anvil', transport: http(rpc), cacheTime: 0 })
+  const client = createTestClient({ chain: foundry, mode: 'anvil', transport: http(rpc), cacheTime: 0 })
     .extend(publicActions);
   // One block a second from the file's start time gives the blocks of the recorded deployment.
   await client.setBlockTimestampInterval({ interval: 1 });

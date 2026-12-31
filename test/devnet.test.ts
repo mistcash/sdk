@@ -1,4 +1,11 @@
-import { readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { decodeFunctionData, getContractAddress, parseTransaction, recoverTransactionAddress } from 'viem';
 import type { Address, Hex, TransactionSerialized } from 'viem';
@@ -53,5 +60,28 @@ it('holds one run of transactions that only the public Anvil deployer signed', a
       .filter(({ to }) => to!.toLowerCase() === reserve.toLowerCase())
       .map(({ data }) => decodeFunctionData({ abi: starkReserveAbi, data: data! }).functionName);
     expect(names).toContain('setAssetMinDeposit');
+  }
+});
+
+it('sends nothing to another node that holds the port', async () => {
+  let requests = 0;
+  const other = createServer((_, response) => {
+    requests++;
+    response.end();
+  }).listen(0, '127.0.0.1');
+  await once(other, 'listening');
+  // An Anvil that cannot take the port exits without saying that it listens.
+  const bin = mkdtempSync(join(tmpdir(), 'mist-anvil-'));
+  writeFileSync(join(bin, 'anvil'), '#!/bin/sh\nsleep 1\nexit 1\n', { mode: 0o755 });
+  try {
+    const cli = fileURLToPath(new URL('../devnet/cli.mjs', import.meta.url));
+    const { port } = other.address() as AddressInfo;
+    const command = spawn(process.execPath, [cli, String(port)], { env: { ...process.env, PATH: bin + ':/usr/bin:/bin' } });
+    const [code] = await once(command, 'exit');
+    expect(code).toBe(1);
+    expect(requests).toBe(0);
+  } finally {
+    other.close();
+    rmSync(bin, { recursive: true, force: true });
   }
 });
