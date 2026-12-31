@@ -31,7 +31,7 @@ The `P100` stack is live on Sepolia with test assets. `DEPLOYMENTS[11155111]` ho
 | `defaultReserve` (registration off) | `0x20A975848e07464627F8aD0D8cAEacEb2e65b5EB` |
 | `reserve` (registration required) | `0xAD39cC2F585CDbF63FEF6FAF776D7F4f7f7dcCe2` |
 
-Read the trees from the book's `deployBlock` (12385447). `npm run deployments` regenerates the books from a core checkout and `npm run deployments:check` compares them.
+Read the trees from the book's `deployBlock` (12385447).
 
 ## Load the prover
 
@@ -96,14 +96,10 @@ If the reserve fee changes before the relay lands, a private transfer reverts an
 
 A proof stays valid until its inputs are spent, even after a relayer reports an error. Anyone who sees it can also send it straight to the Chamber. The router then holds the withdrawal under the spend's `nullifier1` until someone calls `settle(nullifier1, terms)`, which pays the same relayer and recipient. Keep the change note and `terms` of every attempt until the inputs are spent and the router has paid out. `starkRelayRouterAbi` in `@mistcash/sdk/abi` holds the router's functions, event and errors.
 
-## Local performance and verification
+## Local performance
 
 With WebGPU off, browsers supporting JSPI and at least four logical CPUs can use two to six child workers for the larger nonce searches. Allow the same trusted worker URL in your policy. Helpers use separate memory and receive only the verified module and search parameters. A timeout or invalid result falls back to serial Rust. Node runs serially. The memory counter covers only the prover.
 
 `prover.setup.ms` includes startup and `setup.keyMs` covers key setup in the packaged prover. A proof returns `timing.ms` including local verification, `timing.rounds`, `timing.memoryBytes` and GPU dispatch, transfer and wait counters in `timing.gpu`. The worker populates `timing.phases` for witness construction, proving, encoding, verification and serialisation. Nested phases overlap. Keep timings out of shared logs.
 
-Run `npm run verify` to typecheck, build and test the package. With the matching core checkout, run `npm run stark:check -- --rebuild` and `npm run stark:proofs` to compare the contract ABIs, profiles, vectors and WASM, then verify the `P100` corpus and reject its tampered proofs and forged statements. Rebuilds require Foundry, Rust nightly-2026-01-15 with the wasm32-unknown-unknown target and Binaryen 132. Set `MIST_CORE` for a different source path. `wasm/stark.json` records the core commit the WASM was built from as `builtFrom`, and the rebuild check asserts it matches. Run `npm run sync:stark` to regenerate these files after changing core, and core's `e2e/devnet.sh --out` to rewrite `devnet/devnet.json`. The package refuses to build when the two name different core commits. Append `-- --abi-only` for an ABI-only change.
-
 `test/stark-vectors.json`, `test/hash-vectors.json` and `test/note-vectors.json` hold seeded values for public inputs, tagged BLAKE2b hashes, and notes with their messages. Use them to check another implementation. [Notes and hashes](https://docs.mist.cash/circuits/notes-and-hashes/) says what goes into each hash.
-
-Run `npm run stark:relay -- <run directory>` with a matching core checkout, against a local devnet. It deploys a `RelayRouter`, compares `relayPayload` with the contract and relays a private transfer and withdrawals with real proofs.
