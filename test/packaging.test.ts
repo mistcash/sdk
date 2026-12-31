@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -28,6 +28,9 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
     const paths = files.map((file: { path: string }) => file.path);
     expect(paths.filter((p: string) => p.startsWith('wasm/')).sort()).toEqual([
       'wasm/mist-stark.wasm', 'wasm/stark.json',
+    ]);
+    expect(paths.filter((p: string) => !/^(dist|wasm)\//.test(p)).sort()).toEqual([
+      'README.md', 'devnet/cli.mjs', 'devnet/devnet.json', 'package.json',
     ]);
     expect(paths.filter((p: string) => p.startsWith('dist/')).sort()).toEqual([
       'dist/abi.d.ts', 'dist/abi.js', 'dist/stark-gpu.js', 'dist/stark-runtime.js', 'dist/stark-worker.js',
@@ -76,6 +79,13 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
       }
     `], { cwd: dir });
 
+    // The devnet command finds viem in the project and says what it needs.
+    const devnet = spawnSync(process.execPath, ['node_modules/.bin/mist-devnet'], {
+      cwd: dir, env: { ...process.env, PATH: '' }, encoding: 'utf8',
+    });
+    expect(devnet.status).toBe(1);
+    expect(devnet.stderr).toContain('Install Foundry');
+
     // A page can host the prover from its own worker file, which imports ours for its message handler.
     writeFileSync(join(dir, 'host-worker.js'), "import '@mistcash/sdk/stark-worker.js';\n");
     writeFileSync(join(dir, 'tsup.config.js'),
@@ -90,6 +100,11 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
     const prepack = () => execFileSync(process.execPath, ['scripts/prepack.mjs'], {
       cwd: installed, env: { ...process.env, npm_lifecycle_event: 'prepack' }, stdio: 'pipe',
     });
+    const devnetFile = join(installed, 'devnet/devnet.json');
+    const current = readFileSync(devnetFile, 'utf8');
+    writeFileSync(devnetFile, JSON.stringify({ ...JSON.parse(current), core: '0'.repeat(40) }));
+    expect(prepack).toThrow('devnet.json is from core');
+    writeFileSync(devnetFile, current);
     for (const name of ['stark.js', 'stark-worker.js']) {
       const path = join(installed, 'dist', name);
       const original = readFileSync(path);

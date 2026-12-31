@@ -1,10 +1,10 @@
 # Browser wallet on Anvil
 
-1. Run `npm ci && npm run build` at the SDK root. In a matching core checkout,
-   run `e2e/run.sh --until deploy --keep`. Locate the run directory it prints.
+1. Run `npm ci && npm run build` at the SDK root. In [the Node example](../node),
+   run `npm install` and `npm run chain`. Locate the run directory it prints.
 2. In a disposable wallet profile, add the local RPC URL from `state/rpc`
    with chain ID 31337. Use the disposable account in `keys/alice`, funded
-   with gas and mock USDC. Keep the run directory and keys private.
+   with gas and mock USDC. Its key is public, so never use it on another chain.
 3. In [Next.js](../nextjs) or [Vite](../vite-react), copy the example
    environment file. Fill the three addresses from `book.json` in order,
    using `chamber`, `defaultReserve` and `usdc`. Run `npm install` then
@@ -27,5 +27,4 @@ that flow.
 Each app installs a copy of this component and the SDK. After an SDK
 change, run `npm run build` at the SDK root. Then run `npm ci` in the app
 using the lockfile created by the first install. This refreshes the worker,
-WASM and digest together. Stop the Anvil process in `state/anvil_pid`
-when finished.
+WASM and digest together. Stop the chain with Ctrl-C when finished.

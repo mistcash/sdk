@@ -26,7 +26,11 @@
     "./stark-worker.js": "./dist/stark-worker.js",
     "./stark.json": "./wasm/stark.json"
   },
+  "bin": {
+    "mist-devnet": "devnet/cli.mjs"
+  },
   "files": [
+    "devnet",
     "dist",
     "wasm"
   ],

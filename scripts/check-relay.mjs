@@ -1,5 +1,5 @@
 // Relay real P100 spends through a RelayRouter deployed on a local Anvil chain.
-// Usage: npm run stark:relay -- <run directory of core's e2e/run.sh --until deploy --keep>
+// Usage: npm run stark:relay -- <run directory of a local devnet>. Reads the router from the core checkout at MIST_CORE.
 import { strict as assert } from 'node:assert';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
