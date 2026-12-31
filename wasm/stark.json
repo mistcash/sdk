@@ -1,12 +1,16 @@
 {
-  "sha256": "12c6594f7f07a4912116bbb01a2a1f5efe8226ef6e33bb7cf68df56237010dc9",
+  "sha256": "341fab02013e0544b71e6b4a087959d616f83629ac3a30eec5ce6c5dc6ff22e5",
   "defaultProfile": "P100",
   "profiles": {
     "P100": {
-      "configId": "0x3c945aaa29c17f616bb95c6ea7928150a7b7de95538ca2fdf22172181d508435",
-      "airId": "0xbb189e6fb1e360de76846c19e965002cca86f3cf3ea6b0bb39675293eff71db5",
-      "preprocessedRoot": "0xd3ca616342347984362ce5582c6c01c126b9b0e9669e5ae78717d280ab14cbcc"
+      "configId": "0xfcfae97baf90c714f42555ac1ddef8765146be2f428a743929d6143674f87d5f",
+      "airId": "0x76e1777edef5bf50c54226416b127edc1e96c80b32be98d6fa7e704a791b1aae",
+      "preprocessedRoot": "0xc03d370e7889dcbe7bef6a010dd2c71d72c607f6114459a294f3da400de4efe1"
     }
+  },
+  "builtFrom": {
+    "repo": "core",
+    "commit": "363406adddb3e1d9783826b936b64b494c4f5ea2"
   },
   "stwo": "d5a6afa9be3bea86032156401d37c079ddd3204d"
 }

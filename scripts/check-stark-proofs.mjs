@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { decodeStarkPublic, encodeStarkSpend, loadStarkProver } from '@mistcash/sdk/stark';
 
-const corpus = resolve(import.meta.dirname, process.env.MIST_CORE ?? '../../core', 'testdata/stwo');
+const corpus = resolve(import.meta.dirname, '..', process.env.MIST_CORE ?? '../core', 'testdata/stwo');
 // The most calldata one P100 spend may take.
 const limit = 100000;
 const wasm = readFileSync(new URL(import.meta.resolve('@mistcash/sdk/mist-stark.wasm')));

@@ -40,3 +40,22 @@ export function phaseTimer(grind: (ms: number) => void) {
   }
   return { mark, finish };
 }
+
+/** Time and bytes one kind of GPU work spent moving data. */
+export type TransferTiming = {
+  uploadBytes: number;
+  downloadBytes: number;
+  dispatches: number;
+  writeMs: number;
+  waitMs: number;
+  readMs: number;
+};
+
+export const noTransfers = (): TransferTiming => ({
+  uploadBytes: 0,
+  downloadBytes: 0,
+  dispatches: 0,
+  writeMs: 0,
+  waitMs: 0,
+  readMs: 0,
+});

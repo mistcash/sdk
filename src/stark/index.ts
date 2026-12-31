@@ -8,9 +8,13 @@ import {
   starkDefaultProfile,
   starkProfiles,
 } from './bindings.generated.js';
-import { sha256 as wasmSha256 } from '../../wasm/stark.json';
-import type { Backend, Timing } from './runtime.js';
+import { amount, withdrawalAddress, word } from './fields.js';
+import { openTransport } from './transport.js';
+import type { Reply } from './transport.js';
+import type { Backend } from './runtime.js';
 export { starkConfigIds, starkDefaultProfile, starkProfiles } from './bindings.generated.js';
+export { quoteStarkWithdrawal } from './withdrawal.js';
+export type { StarkWithdrawal } from './withdrawal.js';
 export * from './deployments.generated.js';
 export type { Backend, Timing } from './runtime.js';
 export * from './relay.js';
@@ -43,8 +47,11 @@ export type SpendRequest = {
   zkstate_leaves: Hex[];
   reserve_config: Hex;
   users_leaves?: Hex[];
+  /** The key that encrypts the message: registered where the reserve requires it, else a fresh random one per spend. */
   ukx?: Hex;
   key_index?: number;
+  /** Consent to a spend without `ukx`. It publishes the owner, notes and amounts. */
+  public_spend?: boolean;
 };
 export type SpendInputs = {
   nullifier1: Hex;
@@ -92,6 +99,9 @@ export type AuditReport = {
     tx_key: Hex;
     member: Hex;
     key_index: number;
+    /** The notes the spend consumed. */
+    in1_note: Hex;
+    in2_note: Hex;
     out1_owner_commitment: Hex;
     out2_owner_commitment: Hex;
     out1_amount: string;
@@ -110,108 +120,21 @@ export type Options = {
   /** For Node and other non-worker hosts. Proving blocks this thread. */
   wasm?: Uint8Array;
 };
-function word(v: Hex): Hex {
-  if (!isHex(v, { strict: true }) || v.length !== 66) throw Error('Expected bytes32');
-  return v;
-}
 function addr(v: Address) {
   if (!isAddress(v, { strict: false })) throw Error('Expected an EVM address');
   return padHex(v, { size: 24, dir: 'right' });
 }
-function amount(v: string) {
-  // A 120-bit amount fits in 37 decimal digits. Bound the input before parsing.
-  if (typeof v !== 'string' || v.length > 37 || !/^(0|[1-9][0-9]*)$/.test(v) || BigInt(v) >= 1n << 120n)
-    throw Error('Expected a decimal string below 2^120');
-  return BigInt(v);
-}
-
 export function walletOwner(wallet: Address): Hex {
   if (typeof wallet !== 'string' || !isAddress(wallet)) throw Error('Invalid wallet address');
   return padHex(wallet, { size: 32 });
 }
 
-type ExitNote = Pick<Note, 'reserve' | 'asset' | 'amount' | 'blinding' | 'owner'>;
-export type StarkWithdrawal =
-  | { kind: 'publicExit'; note: ExitNote; caller: Address }
-  | {
-      kind: 'handleZkp';
-      inputs: Pick<SpendInputs, 'withdraw_reserve' | 'withdraw_asset' | 'withdraw_amount' | 'withdraw_to'>;
-    };
-
-function withdrawalAddress(value: Address) {
-  if (typeof value !== 'string' || !isAddress(value) || value === zeroAddress)
-    throw Error('Expected a nonzero lowercase or checksummed address');
-  return value;
-}
-
-function opening(note: ExitNote, caller: Address) {
-  if (caller === zeroAddress || walletOwner(caller).toLowerCase() !== word(note.owner).toLowerCase())
-    throw Error('Public exit requires the note owner to call');
-  const gross = amount(note.amount);
-  if (!gross) throw Error('Cannot exit an empty note');
-  return {
-    reserve: withdrawalAddress(note.reserve),
-    asset: withdrawalAddress(note.asset),
-    gross,
-    blinding: word(note.blinding),
-  };
-}
-
-/** Reveal a wallet-owned note opening to withdraw to the calling wallet or contract. */
-export function encodePublicExit(note: ExitNote, caller: Address): Hex {
-  const { reserve, asset, gross, blinding } = opening(note, caller);
-  return encodeFunctionData({
-    abi: chamberCalls,
-    functionName: 'publicExit',
-    args: [reserve, asset, gross, blinding],
-  });
-}
-
-function withdrawal(request: StarkWithdrawal) {
-  if (request.kind === 'publicExit') {
-    const { reserve, asset, gross } = opening(request.note, request.caller);
-    return { reserve, asset, gross, capApplies: false };
-  }
-  if (request.kind !== 'handleZkp') throw Error('Unknown withdrawal method');
-  const { withdraw_to, withdraw_amount, withdraw_asset, withdraw_reserve } = request.inputs;
-  withdrawalAddress(withdraw_to);
-  const gross = amount(withdraw_amount);
-  if (!gross) throw Error('Expected a positive withdrawal');
-  return {
-    reserve: withdrawalAddress(withdraw_reserve),
-    asset: withdrawalAddress(withdraw_asset),
-    gross,
-    capApplies: true,
-  };
-}
-
-/** Read policy at one block. Keep the amount, recipient and note opening local. */
-export async function quoteStarkWithdrawal(client: PublicClient, chamber: Address, request: StarkWithdrawal) {
-  withdrawalAddress(chamber);
-  const { reserve, asset, gross, capApplies } = withdrawal(request);
-  const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
-  const base = { address: reserve, abi: reserveCalls, blockNumber };
-  const [paused, cap, feeBps, denominator, vault] = await Promise.all([
-    client.readContract({ address: chamber, abi: chamberCalls, functionName: 'spendsPaused', blockNumber }),
-    client.readContract({ ...base, functionName: 'assetMaxAmount', args: [asset] }),
-    client.readContract({ ...base, functionName: 'feeBps' }),
-    client.readContract({ ...base, functionName: 'FEE_DENOMINATOR' }),
-    client.readContract({ ...base, functionName: 'feeVault' }),
-  ]);
-  if (paused) throw Error('Spends are paused');
-  if (capApplies && cap && gross > cap) throw Error('Withdrawal exceeds the reserve cap');
-  if (!denominator || feeBps > denominator) throw Error('Invalid reserve fee');
-  if (feeBps && vault === zeroAddress) throw Error('Reserve fee vault is missing');
-  const fee = (gross * feeBps) / denominator;
-  return { blockNumber, cap, capApplies, feeBps, gross, fee, net: gross - fee };
-}
-
-/** The exact 504 bytes passed by Chamber to the verifier. */
+/** The exact 568 bytes passed by Chamber to the verifier. */
 export function encodeStarkPublic(p: SpendInputs): Hex {
   if (p.auth_done !== 0 && p.auth_done !== 1) throw Error('Invalid auth_done');
   const ad = p.auditor_data;
-  if (!isHex(ad, { strict: true }) || (ad !== '0x' && ad.length !== 306))
-    throw Error('Expected 0 or 152 auditor bytes');
+  if (!isHex(ad, { strict: true }) || (ad !== '0x' && ad.length !== 434))
+    throw Error('Expected 0 or 216 auditor bytes');
   const value = amount(p.withdraw_amount);
   if (value) withdrawalAddress(p.withdraw_to);
   const le = Uint8Array.from({ length: 16 }, (_, i) => Number((value >> BigInt(8 * i)) & 255n));
@@ -229,17 +152,17 @@ export function encodeStarkPublic(p: SpendInputs): Hex {
     word(p.tx_payload),
     word(p.owner),
     padHex(toHex(p.auth_done, { size: 1 }), { size: 8, dir: 'right' }),
-    padHex(ad, { size: 152 }),
+    padHex(ad, { size: 216 }),
   ]);
 }
 
-/** Decode the 504-byte statement and reject non-canonical padding or amounts. */
+/** Decode the 568-byte statement and reject non-canonical padding or amounts. */
 export function decodeStarkPublic(pi: Hex): SpendInputs {
-  if (!isHex(pi, { strict: true }) || pi.length !== 1010) throw Error('Expected 504 public bytes');
+  if (!isHex(pi, { strict: true }) || pi.length !== 1138) throw Error('Expected 568 public bytes');
   const bytes = (i: number, n = 32): Hex => `0x${pi.slice(2 + 2 * i, 2 + 2 * (i + n))}`;
   let value = 0n;
   for (let i = 207; i >= 192; i--) value = (value << 8n) + BigInt(bytes(i, 1));
-  const ad = bytes(352, 152);
+  const ad = bytes(352, 216);
   const p: SpendInputs = {
     nullifier1: bytes(0),
     nullifier2: bytes(32),
@@ -300,96 +223,18 @@ export function encodeStarkSpend(file: SpendProof): Hex {
   });
 }
 
-type Reply = { result: unknown; timing: Timing; wasmSha256?: string };
-async function transport(opts: Options) {
-  if (opts.wasm) {
-    // Snapshot the caller's bytes before the first await. The runtime loads on first use.
-    const source = Uint8Array.from(opts.wasm);
-    const { runtime } = await import('./runtime.js');
-    const local = await runtime(source, wasmSha256, { gpu: opts.webgpu ? () => import('./gpu.js') : undefined });
-    let stopped = false;
-    let queue = Promise.resolve();
-    return {
-      send(request: { op: string; [key: string]: unknown }) {
-        const next = queue.then(async () => {
-          if (stopped) throw Error('Prover terminated');
-          if (request.op === 'backend') return { result: local.backend() } as Reply;
-          return local.call(request);
-        });
-        queue = next.then(
-          () => {},
-          () => {},
-        );
-        return next;
-      },
-      terminate() {
-        stopped = true;
-        local.destroy();
-      },
-    };
-  }
-  const url = opts.wasmUrl
-    ? new URL(opts.wasmUrl, location.href)
-    : new URL('../wasm/mist-stark.wasm', import.meta.url);
-  // Bundlers copy the worker as is, so it imports the WebGPU module from a URL this module resolves.
-  const gpuUrl = !opts.webgpu
-    ? undefined
-    : opts.gpuUrl
-      ? new URL(opts.gpuUrl, location.href)
-      : new URL('./stark-gpu.js', import.meta.url);
-  const worker = new Worker(opts.workerUrl ?? new URL('./stark-worker.js', import.meta.url), {
-    type: 'module',
-  });
-  const pending = new Map<number, { resolve: (x: Reply) => void; reject: (e: Error) => void }>();
-  let seq = 0,
-    stopped = false;
-  function terminate(error = Error('Prover terminated')) {
-    stopped = true;
-    worker.terminate();
-    for (const entry of pending.values()) entry.reject(error);
-    pending.clear();
-  }
-  worker.onmessage = ({ data }) => {
-    const entry = pending.get(data.id);
-    pending.delete(data.id);
-    if (data.error) entry?.reject(Error(data.error));
-    else entry?.resolve(data);
-  };
-  worker.onerror = (e) => terminate(Error(e.message || 'Worker failed to start'));
-  worker.onmessageerror = () => terminate(Error('Invalid worker response'));
-  const send = (request: object) =>
-    new Promise<Reply>((resolve, reject) => {
-      if (stopped) return reject(Error('Prover terminated'));
-      const id = ++seq;
-      pending.set(id, { resolve, reject });
-      try {
-        worker.postMessage({ id, request });
-      } catch (e) {
-        pending.delete(id);
-        reject(e);
-      }
-    });
-  try {
-    const init = await send({ op: 'init', url: url.href, gpuUrl: gpuUrl?.href });
-    if (init.wasmSha256 !== wasmSha256) throw Error('STARK worker WASM digest mismatch');
-  } catch (e) {
-    terminate();
-    throw e;
-  }
-  return { send, terminate };
-}
-
 function checked(request: SpendRequest) {
   if (request.withdraw_to !== undefined && request.withdraw_to !== zeroAddress)
     withdrawalAddress(request.withdraw_to);
   for (const note of [...request.inputs, ...request.outputs]) amount(note.amount);
-  if (request.users_leaves?.length && (!request.ukx || request.key_index === undefined))
-    throw Error('Messaging requires a fresh key_index and ukx');
-  if (
-    request.key_index !== undefined &&
-    (!Number.isInteger(request.key_index) || request.key_index < 0 || request.key_index > 255)
-  )
+  const { ukx, key_index, public_spend } = request;
+  if ((ukx === undefined) !== (key_index === undefined)) throw Error('ukx and key_index come together');
+  if (ukx !== undefined && BigInt(word(ukx)) === 0n) throw Error('ukx must be nonzero');
+  if (key_index !== undefined && (!Number.isInteger(key_index) || key_index < 0 || key_index > 255))
     throw Error('key_index must be a byte');
+  if (public_spend && ukx !== undefined) throw Error('public_spend and ukx are mutually exclusive');
+  if (public_spend && request.inputs[0].owner.toLowerCase() !== request.inputs[1].owner.toLowerCase())
+    throw Error('A public spend needs both inputs to have one owner');
   return request;
 }
 function wire(logs: Log[]) {
@@ -407,7 +252,7 @@ export async function loadStarkProver(opts: Options = {}) {
   if ('profile' in opts) throw Error('Unsupported STARK profile option');
   const profile = starkDefaultProfile;
   const start = performance.now();
-  const { send, terminate } = await transport(opts);
+  const { send, terminate } = await openTransport(opts);
   let config: Reply;
   const call = async <T>(op: string, params: object = {}) => (await send({ ...params, op })).result as T;
   try {
@@ -516,21 +361,40 @@ export async function readStarkState(
   if (BigInt(chamberId) !== id) throw Error('Wrong Chamber or chain');
   const logs = events.filter((l) => !l.removed);
   const trees = await prover.trees(chamber, reserve, logs);
-  const entry = trees.state.reserves?.find((r) => r.reserve.toLowerCase() === reserve.toLowerCase());
+  const listed = trees.state.reserves ?? [];
+  const entry = listed.find((r) => r.reserve.toLowerCase() === reserve.toLowerCase());
+  // A zkState leaf commits to an effective users root: 0 while registration is off, 1 while it is on
+  // with no users, else the reserve's users root. Check every reserve at the same block.
+  const policy = await Promise.all(
+    listed.map(async (r) => {
+      const at = { address: r.reserve, abi: reserveCalls, blockNumber } as const;
+      const [required, root] = await Promise.all([
+        client.readContract({ ...at, functionName: 'registrationRequired' }),
+        r === entry
+          ? userRoot
+          : client.readContract({ ...at, functionName: 'registeredUsersRoot' }),
+      ]);
+      const effective = required ? root || 1n : 0n;
+      return { reserve: r.reserve, registration_required: required, consistent: BigInt(r.users_root) === effective };
+    }),
+  );
   if (
     !entry ||
-    BigInt(entry.users_root) !== userRoot ||
+    policy.some((r) => !r.consistent) ||
     BigInt(trees.notes.root) !== txRoot ||
     BigInt(trees.state.root) !== stateRoot ||
     BigInt(trees.users.root) !== userRoot
   )
     throw Error('Incomplete or inconsistent event history');
+  const registration_required = policy.find((r) => r.reserve.toLowerCase() === reserve.toLowerCase())!.registration_required;
   return {
     blockNumber,
     verifier,
     chamberId,
     trees,
     logs,
+    registration_required,
+    reserves: policy.map(({ reserve, registration_required }) => ({ reserve, registration_required })),
     request: {
       tx_leaves: trees.notes.leaves,
       users_leaves: trees.users.leaves,

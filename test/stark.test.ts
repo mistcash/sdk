@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { it, expect, describe } from 'vitest';
-import { decodeFunctionData, getAddress, size, toHex, zeroAddress } from 'viem';
+import { decodeFunctionData, size, toHex, zeroAddress } from 'viem';
+import * as sdk from '../src/stark/index.js';
 import {
   decodeStarkPublic,
-  encodePublicExit,
   encodeStarkPublic,
   encodeStarkSpend,
   loadStarkProver,
@@ -29,22 +29,10 @@ describe('STARK Chamber boundary', () => {
     await expect(loadStarkProver({ wasm: new Uint8Array(), profile: 'P128J' })).rejects.toThrow(/profile/);
   });
 
-  it('encodes a public exit only for the calling note owner', () => {
-    const caller = '0x0000000000000000000000000000000000000001';
-    const note = {
-      reserve: getAddress(vectors[1].withdraw_reserve),
-      asset: getAddress(vectors[1].withdraw_asset),
-      blinding: toHex(123n, { size: 32 }),
-      amount: String((1n << 120n) - 1n),
-      owner: walletOwner(caller),
-    };
-    const decoded = decodeFunctionData({ abi: starkChamberAbi, data: encodePublicExit(note, caller) });
-    expect(decoded.functionName).toBe('publicExit');
-    expect(decoded.args).toEqual([note.reserve, note.asset, BigInt(note.amount), note.blinding]);
-    expect(() => encodePublicExit(note, zeroAddress)).toThrow(/owner/);
-    expect(() => encodePublicExit({ ...note, amount: '0' }, caller)).toThrow(/empty/);
-    expect(() => encodePublicExit({ ...note, owner: walletOwner(zeroAddress) }, zeroAddress)).toThrow(/owner/);
-    expect(() => encodePublicExit({ ...note, reserve: zeroAddress }, caller)).toThrow(/address/);
+  it('has no exit API: every withdrawal is a handleZkp proof spend', () => {
+    for (const name of ['encodePublicExit', 'opening']) expect(name in sdk).toBe(false);
+    const chamber = starkChamberAbi.filter((i) => i.type === 'function').map((i) => i.name);
+    expect(chamber).not.toContain('publicExit');
   });
 
   it('matches every public byte and encodes the typed ABI', () => {
@@ -52,7 +40,7 @@ describe('STARK Chamber boundary', () => {
     for (const { pi_bytes, ...p } of vectors) {
       expect(encodeStarkPublic(p)).toBe(pi_bytes);
       expect(encodeStarkPublic(decodeStarkPublic(pi_bytes))).toBe(pi_bytes);
-      expect(size(pi_bytes)).toBe(504);
+      expect(size(pi_bytes)).toBe(568);
       const proof: SpendProof = {
         profile: 'P100',
         codec: 'mist-evm',
@@ -85,12 +73,20 @@ describe('STARK Chamber boundary', () => {
       const bad = (pi.slice(0, i) + '01' + pi.slice(i + 2)) as `0x${string}`;
       expect(() => decodeStarkPublic(bad)).toThrow(/padding/);
     }
-    expect(() => decodeStarkPublic('0x01')).toThrow(/504/);
+    expect(() => decodeStarkPublic('0x01')).toThrow(/568/);
   });
   it('rejects aliases before calldata leaves the SDK', () => {
     const p = vectors[0];
     expect(() => encodeStarkPublic({ ...p, withdraw_amount: String(1n << 120n) })).toThrow(/decimal/);
     expect(() => encodeStarkPublic({ ...p, auditor_data: '0xff' })).toThrow(/auditor/);
+    // The auditor data is a 32-byte txKey and a 184-byte ciphertext.
+    const bytes = (n: number) => ('0x' + '11'.repeat(n)) as `0x${string}`;
+    expect(() => encodeStarkPublic({ ...p, auditor_data: bytes(152) })).toThrow(/216/);
+    expect(() => encodeStarkPublic({ ...p, auditor_data: bytes(217) })).toThrow(/216/);
+    const full = encodeStarkPublic({ ...p, auditor_data: bytes(216) });
+    expect(size(full)).toBe(568);
+    expect(decodeStarkPublic(full).auditor_data).toBe(bytes(216));
+    expect(size(encodeStarkPublic({ ...p, auditor_data: '0x' }))).toBe(568);
     expect(() => encodeStarkPublic({ ...p, new_note1: '0x01' })).toThrow(/bytes32/);
     const badChecksum = '0x787bc77F1700DCE0f8c1581c18A12d3153D1b150';
     expect(() => encodeStarkPublic({ ...vectors[1], withdraw_to: badChecksum })).toThrow(/address/);
@@ -124,7 +120,16 @@ describe('STARK Chamber boundary', () => {
       const badChecksum = '0x787bc77F1700DCE0f8c1581c18A12d3153D1b150';
       await expect(prover.prove({ ...req, withdraw_to: badChecksum })).rejects.toThrow(/address/);
       await expect(prover.prove(req)).rejects.toThrow(/duplicate input/);
-      await expect(prover.prove({ ...req, users_leaves: [a.owner] })).rejects.toThrow(/key_index/);
+      const ukx = toHex(7n, { size: 32 });
+      await expect(prover.prove({ ...req, ukx })).rejects.toThrow(/key_index/);
+      await expect(prover.prove({ ...req, key_index: 0 })).rejects.toThrow(/ukx/);
+      await expect(prover.prove({ ...req, ukx: toHex(0n, { size: 32 }), key_index: 0 })).rejects.toThrow(/ukx/);
+      await expect(prover.prove({ ...req, ukx, key_index: 256 })).rejects.toThrow(/byte/);
+      await expect(prover.prove({ ...req, ukx, key_index: 0, public_spend: true })).rejects.toThrow(/public_spend/);
+      const other = { ...note, owner: b.owner };
+      await expect(prover.prove({ ...req, inputs: [note, other], public_spend: true })).rejects.toThrow(/one owner/);
+      // A nonempty users tree needs no key unless the reserve requires one; the Rust checks decide.
+      await expect(prover.prove({ ...req, users_leaves: [a.owner] })).rejects.not.toThrow(/key_index|ukx/);
       const p = vectors[0];
       const verdict = await prover.verify({
         profile: 'P100',
