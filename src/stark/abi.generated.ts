@@ -244,3 +244,25 @@ export const starkMistSpendVerifierAbi = /* @__PURE__ */ parseAbi([
   "error WitnessTooLong()",
   "error ZeroInverse()"
 ]);
+export const starkRelayRouterAbi = /* @__PURE__ */ parseAbi([
+  "function chamber() view returns (address)",
+  "function mistInput(address, (uint256 nullifier1, uint256 nullifier2, uint256 newNote1, uint256 newNote2, uint256 transactionsRoot, uint256 stateRoot, uint128 withdrawAmount, address withdrawAsset, address withdrawReserve, address withdrawTo, uint256 txPayload, uint256 owner, bool authDone) inputs, bytes, uint256 received) returns (bytes4)",
+  "function payload((address relayer, uint256 relayerFee, address recipient, bytes32 memo) terms) view returns (uint256)",
+  "function pending(uint256 nullifier1) view returns (uint256 txPayload, address asset, uint256 amount)",
+  "function relay(bytes proof, (uint256 nullifier1, uint256 nullifier2, uint256 newNote1, uint256 newNote2, uint256 transactionsRoot, uint256 stateRoot, uint128 withdrawAmount, address withdrawAsset, address withdrawReserve, address withdrawTo, uint256 txPayload, uint256 owner, bool authDone) inputs, bytes auditorData, (address relayer, uint256 relayerFee, address recipient, bytes32 memo) terms)",
+  "function settle(uint256 nullifier1, (address relayer, uint256 relayerFee, address recipient, bytes32 memo) terms)",
+  "function supportsInterface(bytes4 interfaceId) pure returns (bool)",
+  "event Relayed(uint256 indexed nullifier1, address indexed relayer, address indexed asset, uint256 received, uint256 relayerFee)",
+  "error AuthNotDone()",
+  "error FeeAboveReceived(uint256 received, uint256 relayerFee)",
+  "error NoPayload()",
+  "error NoWithdrawal()",
+  "error NotChamber()",
+  "error NothingPending()",
+  "error PayloadMismatch()",
+  "error ReentrancyGuardReentrantCall()",
+  "error SafeERC20FailedOperation(address token)",
+  "error WrongWithdrawTo()",
+  "error ZeroRecipient()",
+  "error ZeroRelayer()"
+]);

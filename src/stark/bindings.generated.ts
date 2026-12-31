@@ -282,6 +282,104 @@ export const mistSpendVerifierCalls = [
     ]
   }
 ] as const;
+export const relayRouterCalls = [
+  {
+    "name": "relay",
+    "type": "function",
+    "stateMutability": "nonpayable",
+    "inputs": [
+      {
+        "type": "bytes",
+        "name": "proof"
+      },
+      {
+        "type": "tuple",
+        "name": "inputs",
+        "components": [
+          {
+            "type": "uint256",
+            "name": "nullifier1"
+          },
+          {
+            "type": "uint256",
+            "name": "nullifier2"
+          },
+          {
+            "type": "uint256",
+            "name": "newNote1"
+          },
+          {
+            "type": "uint256",
+            "name": "newNote2"
+          },
+          {
+            "type": "uint256",
+            "name": "transactionsRoot"
+          },
+          {
+            "type": "uint256",
+            "name": "stateRoot"
+          },
+          {
+            "type": "uint128",
+            "name": "withdrawAmount"
+          },
+          {
+            "type": "address",
+            "name": "withdrawAsset"
+          },
+          {
+            "type": "address",
+            "name": "withdrawReserve"
+          },
+          {
+            "type": "address",
+            "name": "withdrawTo"
+          },
+          {
+            "type": "uint256",
+            "name": "txPayload"
+          },
+          {
+            "type": "uint256",
+            "name": "owner"
+          },
+          {
+            "type": "bool",
+            "name": "authDone"
+          }
+        ]
+      },
+      {
+        "type": "bytes",
+        "name": "auditorData"
+      },
+      {
+        "type": "tuple",
+        "name": "terms",
+        "components": [
+          {
+            "type": "address",
+            "name": "relayer"
+          },
+          {
+            "type": "uint256",
+            "name": "relayerFee"
+          },
+          {
+            "type": "address",
+            "name": "recipient"
+          },
+          {
+            "type": "bytes32",
+            "name": "memo"
+          }
+        ]
+      }
+    ],
+    "outputs": []
+  }
+] as const;
 export const starkConfigIds = {
   "P100": "0xfcfae97baf90c714f42555ac1ddef8765146be2f428a743929d6143674f87d5f"
 } as const;
