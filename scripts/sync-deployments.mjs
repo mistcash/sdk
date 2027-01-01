@@ -66,9 +66,9 @@ const files = { [output]: src };
 // The README names the contracts an integrator starts from.
 const sepolia = books[11155111];
 if (sepolia) {
-  const [before, rest] = readFileSync('README.md', 'utf8').split(/(?<=<!-- Written by scripts\/sync-deployments\.mjs -->\n)/);
+  const [before, rest, again] = readFileSync('README.md', 'utf8').split(/(?<=<!-- Written by scripts\/sync-deployments\.mjs -->\n)/);
   const after = rest?.indexOf('<!-- End of the written part -->') ?? -1;
-  if (after < 0) throw Error('README.md lacks the marks around its deployment table');
+  if (after < 0 || again !== undefined) throw Error('README.md needs one pair of marks around its deployment table');
   const rows = {
     ['`MistSpendVerifier` (`' + sepolia.profile.name + '`)']: 'verifier',
     'Chamber proxy': 'chamber',

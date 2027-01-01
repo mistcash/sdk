@@ -35,7 +35,7 @@ The `P100` stack is live on Sepolia with test assets. `DEPLOYMENTS[11155111]` ho
 Read the trees from the book's `deployBlock` (12454781).
 <!-- End of the written part -->
 
-The `RelayRouter` of this Chamber is `0x67b0F0411DdF2c55Dda3Aade7cd198419726641c`.
+The `RelayRouter` of Chamber `0x6606caD32e41bfbd96418328FEb77100263679F0` is `0x67b0F0411DdF2c55Dda3Aade7cd198419726641c`.
 
 ## Load the prover
 

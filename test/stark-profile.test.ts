@@ -288,6 +288,7 @@ describe('published books', () => {
     const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
     for (const address of [book.verifier, book.chamber, book.defaultReserve, book.reserve])
       expect(readme).toContain('| `' + address + '` |');
+    expect(readme).toContain('`deployBlock` (' + book.deployBlock + ')');
   });
 
   it('name P100 with its config ID', () => {

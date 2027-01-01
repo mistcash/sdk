@@ -37,8 +37,11 @@ it('syncs only STwo deployment books, rejects invalid fields and catches drift',
     expect(generated()).not.toContain('unused');
     mkdirSync(join(cwd, 'deployments/stark'));
     writeFileSync(file, JSON.stringify(book));
-    writeFileSync(readme, 'no marks');
-    expect(() => sync()).toThrow(/README/);
+    for (const text of ['no marks', marks.join('') + marks.join('') + 'below']) {
+      writeFileSync(readme, text);
+      expect(() => sync()).toThrow(/one pair of marks/);
+      expect(readFileSync(readme, 'utf8')).toBe(text);
+    }
     expect(generated()).not.toContain('11155111');
     writeFileSync(readme, 'above\n' + marks.join('old table\n') + 'below\n');
     expect(() => sync('--check')).toThrow(/stale/);
