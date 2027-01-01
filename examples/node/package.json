@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "chain": "mist-devnet",
     "start": "tsx payment.ts",
     "typecheck": "tsc --noEmit"
   },

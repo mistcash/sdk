@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { formatAbiItem, parseAbiItem } from 'abitype';
+import { coreLicenses, digest, licenseFile, split } from './licenses.mjs';
 
 process.chdir(resolve(import.meta.dirname, '..'));
 const check = process.argv.includes('--check');
@@ -130,6 +131,9 @@ if (rebuilt) {
   if (builtFrom?.repo !== 'core' || !/^[0-9a-f]{40}$/.test(builtFrom.commit ?? ''))
     throw Error('wasm/stark.json lacks builtFrom. Run npm run sync:stark');
 }
+const recorded = split(readFileSync(licenseFile, 'utf8'));
+const licenses = rebuilt ? coreLicenses(core, builtFrom.commit) : recorded.core;
+sync(licenseFile, licenses + recorded.npm);
 sync(
   'wasm/stark.json',
   JSON.stringify(
@@ -143,6 +147,7 @@ sync(
         ]),
       ),
       builtFrom,
+      licenses: digest(licenses),
       stwo: readFileSync(resolve(rust, 'Cargo.toml'), 'utf8').match(/stwo = .*rev = "([a-f0-9]+)"/)[1],
     },
     null,
@@ -151,12 +156,10 @@ sync(
 );
 console.log('STARK ABIs, configuration and WASM digest ' + (check ? 'checked' : 'updated'));
 
-const { scenarios } = JSON.parse(readFileSync(resolve(core, 'testdata/stwo/protocol_vectors.json')));
-sync(
-  'test/stark-vectors.json',
-  JSON.stringify(
-    scenarios.map((v) => v.public_inputs),
-    null,
-    2,
-  ) + '\n',
-);
+const vectors = (name) => JSON.parse(readFileSync(resolve(core, 'testdata/stwo', name), 'utf8'));
+const json = (value) => JSON.stringify(value, null, 2) + '\n';
+const { scenarios } = vectors('protocol_vectors.json');
+sync('test/stark-vectors.json', json(scenarios.map((v) => v.public_inputs)));
+// Seeded test values. No key in them owns anything.
+sync('test/hash-vectors.json', json(vectors('hash_vectors.json').domains));
+sync('test/note-vectors.json', json(scenarios.map(({ public_inputs, ...v }) => v)));

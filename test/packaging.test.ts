@@ -1,5 +1,7 @@
-import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import {
+  copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
@@ -28,6 +30,9 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
     const paths = files.map((file: { path: string }) => file.path);
     expect(paths.filter((p: string) => p.startsWith('wasm/')).sort()).toEqual([
       'wasm/mist-stark.wasm', 'wasm/stark.json',
+    ]);
+    expect(paths.filter((p: string) => !/^(dist|wasm)\//.test(p)).sort()).toEqual([
+      'LICENSE', 'README.md', 'THIRD-PARTY-LICENSES.txt', 'devnet/cli.mjs', 'devnet/devnet.json', 'package.json',
     ]);
     expect(paths.filter((p: string) => p.startsWith('dist/')).sort()).toEqual([
       'dist/abi.d.ts', 'dist/abi.js', 'dist/stark-gpu.js', 'dist/stark-runtime.js', 'dist/stark-worker.js',
@@ -76,6 +81,13 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
       }
     `], { cwd: dir });
 
+    // The devnet command finds viem in the project and says what it needs.
+    const devnet = spawnSync(process.execPath, ['node_modules/.bin/mist-devnet'], {
+      cwd: dir, env: { ...process.env, PATH: '' }, encoding: 'utf8',
+    });
+    expect(devnet.status).toBe(1);
+    expect(devnet.stderr).toContain('Install Foundry');
+
     // A page can host the prover from its own worker file, which imports ours for its message handler.
     writeFileSync(join(dir, 'host-worker.js'), "import '@mistcash/sdk/stark-worker.js';\n");
     writeFileSync(join(dir, 'tsup.config.js'),
@@ -86,10 +98,17 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
     // A fresh WASM manifest can be paired with a stale main bundle or worker.
     const installed = join(dir, 'node_modules/@mistcash/sdk');
     mkdirSync(join(installed, 'scripts'));
-    copyFileSync(join(root, 'scripts/prepack.mjs'), join(installed, 'scripts/prepack.mjs'));
+    for (const file of ['scripts/prepack.mjs', 'scripts/licenses.mjs', 'package-lock.json'])
+      copyFileSync(join(root, file), join(installed, file));
+    symlinkSync(join(root, 'node_modules'), join(installed, 'node_modules'));
     const prepack = () => execFileSync(process.execPath, ['scripts/prepack.mjs'], {
       cwd: installed, env: { ...process.env, npm_lifecycle_event: 'prepack' }, stdio: 'pipe',
     });
+    const devnetFile = join(installed, 'devnet/devnet.json');
+    const current = readFileSync(devnetFile, 'utf8');
+    writeFileSync(devnetFile, JSON.stringify({ ...JSON.parse(current), core: '0'.repeat(40) }));
+    expect(prepack).toThrow('devnet.json is from core');
+    writeFileSync(devnetFile, current);
     for (const name of ['stark.js', 'stark-worker.js']) {
       const path = join(installed, 'dist', name);
       const original = readFileSync(path);
@@ -104,6 +123,28 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
       expect(prepack).toThrow(name);
       renameSync(path + '.moved', path);
     }
+    // The licence file must name this WASM's commit and the npm code that dist holds.
+    const licenses = join(installed, 'THIRD-PARTY-LICENSES.txt');
+    const listed = readFileSync(licenses, 'utf8');
+    const { core } = JSON.parse(current);
+    for (const [from, to, error] of [
+      [core, '0'.repeat(40), 'is not the one for core'],
+      ['StarkWare Industries Ltd.', 'nobody', 'is not the one for core'],
+      ['@noble/hashes 1.8.0 (MIT)', '@noble/hashes 1.7.0 (MIT)', 'is stale for dist'],
+      ['weth, LLC', 'nobody', 'is stale for dist'],
+    ] as const) {
+      expect(listed).toContain(from);
+      writeFileSync(licenses, listed.replace(from, to));
+      expect(prepack).toThrow(error);
+    }
+    writeFileSync(licenses, listed);
+    const gpu = join(installed, 'dist/stark-gpu.js');
+    const bundle = readFileSync(gpu, 'utf8');
+    writeFileSync(gpu, '// node_modules/abitype/dist/esm/index.js\n' + bundle);
+    expect(prepack).toThrow('is stale for dist');
+    writeFileSync(gpu, bundle.replace(/^\/\/ node_modules.*$/gm, ''));
+    expect(prepack).toThrow('dist names no npm code');
+    writeFileSync(gpu, bundle);
     prepack();
   } finally {
     rmSync(dir, { recursive: true, force: true });
