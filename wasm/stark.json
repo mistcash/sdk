@@ -10,8 +10,8 @@
   },
   "builtFrom": {
     "repo": "core",
-    "commit": "0a5354ee3818c922c93f1a7ac1017d4d739204d3"
+    "commit": "1e9f0677f1463bb1ed92001b8af546cc61145cef"
   },
-  "licenses": "abed6e3f9a4fcee457970db39179e434492190bd3ba110ecfc7be0ba1045ec98",
+  "licenses": "39bba91b72468a7f75a850945c4e9aadb59e576f66b418118566cfe3dd8fbd57",
   "stwo": "d5a6afa9be3bea86032156401d37c079ddd3204d"
 }

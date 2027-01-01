@@ -4,7 +4,7 @@ Third-party software in @mistcash/sdk
 the licence named next to it. Software offered under Apache-2.0 or another licence is used under
 Apache-2.0.
 
-The Rust and Solidity lists are for commit 0a5354ee3818c922c93f1a7ac1017d4d739204d3
+The Rust and Solidity lists are for commit 1e9f0677f1463bb1ed92001b8af546cc61145cef
 of the contracts and circuits.
 
 
