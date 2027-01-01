@@ -1,5 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
@@ -30,7 +32,7 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
       'wasm/mist-stark.wasm', 'wasm/stark.json',
     ]);
     expect(paths.filter((p: string) => !/^(dist|wasm)\//.test(p)).sort()).toEqual([
-      'LICENSE', 'README.md', 'devnet/cli.mjs', 'devnet/devnet.json', 'package.json',
+      'LICENSE', 'README.md', 'THIRD-PARTY-LICENSES.txt', 'devnet/cli.mjs', 'devnet/devnet.json', 'package.json',
     ]);
     expect(paths.filter((p: string) => p.startsWith('dist/')).sort()).toEqual([
       'dist/abi.d.ts', 'dist/abi.js', 'dist/stark-gpu.js', 'dist/stark-runtime.js', 'dist/stark-worker.js',
@@ -96,7 +98,9 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
     // A fresh WASM manifest can be paired with a stale main bundle or worker.
     const installed = join(dir, 'node_modules/@mistcash/sdk');
     mkdirSync(join(installed, 'scripts'));
-    copyFileSync(join(root, 'scripts/prepack.mjs'), join(installed, 'scripts/prepack.mjs'));
+    for (const file of ['scripts/prepack.mjs', 'scripts/licenses.mjs', 'package-lock.json'])
+      copyFileSync(join(root, file), join(installed, file));
+    symlinkSync(join(root, 'node_modules'), join(installed, 'node_modules'));
     const prepack = () => execFileSync(process.execPath, ['scripts/prepack.mjs'], {
       cwd: installed, env: { ...process.env, npm_lifecycle_event: 'prepack' }, stdio: 'pipe',
     });
@@ -119,6 +123,25 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
       expect(prepack).toThrow(name);
       renameSync(path + '.moved', path);
     }
+    // The licence file must name this WASM's commit and the npm code that dist holds.
+    const licenses = join(installed, 'THIRD-PARTY-LICENSES.txt');
+    const listed = readFileSync(licenses, 'utf8');
+    const { core } = JSON.parse(current);
+    for (const [from, to, error] of [
+      [core, '0'.repeat(40), 'is not for core'],
+      ['@noble/hashes 1.8.0 (MIT)', '@noble/hashes 1.7.0 (MIT)', 'is stale for dist'],
+      ['weth, LLC', 'nobody', 'is stale for dist'],
+    ] as const) {
+      expect(listed).toContain(from);
+      writeFileSync(licenses, listed.replace(from, to));
+      expect(prepack).toThrow(error);
+    }
+    writeFileSync(licenses, listed);
+    const gpu = join(installed, 'dist/stark-gpu.js');
+    const bundle = readFileSync(gpu, 'utf8');
+    writeFileSync(gpu, '// node_modules/abitype/dist/esm/index.js\n' + bundle);
+    expect(prepack).toThrow('is stale for dist');
+    writeFileSync(gpu, bundle);
     prepack();
   } finally {
     rmSync(dir, { recursive: true, force: true });

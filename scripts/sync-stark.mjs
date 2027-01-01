@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { formatAbiItem, parseAbiItem } from 'abitype';
+import { coreLicenses, licenseFile, split } from './licenses.mjs';
 
 process.chdir(resolve(import.meta.dirname, '..'));
 const check = process.argv.includes('--check');
@@ -149,6 +150,7 @@ sync(
     2,
   ) + '\n',
 );
+if (rebuilt) sync(licenseFile, coreLicenses(core, builtFrom.commit) + split(readFileSync(licenseFile, 'utf8')).npm);
 console.log('STARK ABIs, configuration and WASM digest ' + (check ? 'checked' : 'updated'));
 
 const vectors = (name) => JSON.parse(readFileSync(resolve(core, 'testdata/stwo', name), 'utf8'));
