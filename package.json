@@ -36,6 +36,7 @@
     "mist-devnet": "devnet/cli.mjs"
   },
   "files": [
+    "THIRD-PARTY-LICENSES.txt",
     "devnet",
     "dist",
     "wasm"
@@ -55,6 +56,7 @@
     "deployments": "node scripts/sync-deployments.mjs",
     "deployments:check": "node scripts/sync-deployments.mjs --check",
     "dev": "tsup --watch",
+    "licenses": "node scripts/licenses.mjs",
     "prepack": "node scripts/prepack.mjs",
     "test": "npm run build && vitest run",
     "test:watch": "vitest",

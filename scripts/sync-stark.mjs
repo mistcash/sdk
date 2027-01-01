@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { formatAbiItem, parseAbiItem } from 'abitype';
+import { coreLicenses, digest, licenseFile, split } from './licenses.mjs';
 
 process.chdir(resolve(import.meta.dirname, '..'));
 const check = process.argv.includes('--check');
@@ -130,6 +131,9 @@ if (rebuilt) {
   if (builtFrom?.repo !== 'core' || !/^[0-9a-f]{40}$/.test(builtFrom.commit ?? ''))
     throw Error('wasm/stark.json lacks builtFrom. Run npm run sync:stark');
 }
+const recorded = split(readFileSync(licenseFile, 'utf8'));
+const licenses = rebuilt ? coreLicenses(core, builtFrom.commit) : recorded.core;
+sync(licenseFile, licenses + recorded.npm);
 sync(
   'wasm/stark.json',
   JSON.stringify(
@@ -143,6 +147,7 @@ sync(
         ]),
       ),
       builtFrom,
+      licenses: digest(licenses),
       stwo: readFileSync(resolve(rust, 'Cargo.toml'), 'utf8').match(/stwo = .*rev = "([a-f0-9]+)"/)[1],
     },
     null,
