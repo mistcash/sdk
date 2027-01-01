@@ -1194,11 +1194,11 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 npm packages in dist/
 
-  viem 2.58.14 (MIT)
+  viem 2.58.15 (MIT)
   @noble/hashes 1.8.0 (MIT)
 
 --------------------------------------------------------------------------------
-MIT: viem 2.58.14
+MIT: viem 2.58.15
 --------------------------------------------------------------------------------
 
 MIT License
