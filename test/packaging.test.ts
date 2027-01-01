@@ -30,7 +30,7 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
       'wasm/mist-stark.wasm', 'wasm/stark.json',
     ]);
     expect(paths.filter((p: string) => !/^(dist|wasm)\//.test(p)).sort()).toEqual([
-      'README.md', 'devnet/cli.mjs', 'devnet/devnet.json', 'package.json',
+      'LICENSE', 'README.md', 'devnet/cli.mjs', 'devnet/devnet.json', 'package.json',
     ]);
     expect(paths.filter((p: string) => p.startsWith('dist/')).sort()).toEqual([
       'dist/abi.d.ts', 'dist/abi.js', 'dist/stark-gpu.js', 'dist/stark-runtime.js', 'dist/stark-worker.js',
