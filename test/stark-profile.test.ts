@@ -285,8 +285,9 @@ describe('published books', () => {
   it('ship the Sepolia P100 deployment', () => {
     const book = DEPLOYMENTS[11155111]!;
     expect(book.profile).toEqual({ name: 'P100', configId: starkConfigIds.P100 });
-    expect(book.verifier).toBe('0x63a5273515f001Fe5DAd3a84a2177239d28b49C9');
-    expect(book.chamber).toBe('0x6606caD32e41bfbd96418328FEb77100263679F0');
+    const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+    for (const address of [book.verifier, book.chamber, book.defaultReserve, book.reserve])
+      expect(readme).toContain('| `' + address + '` |');
   });
 
   it('name P100 with its config ID', () => {

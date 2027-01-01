@@ -62,6 +62,28 @@ export type AddressBook = Record<${union(addresses)}, Address> & {
 };
 export const DEPLOYMENTS: Readonly<Partial<Record<number, AddressBook>>> = ${JSON.stringify(books, null, 2)};
 `;
-if (!process.argv.includes('--check')) writeFileSync(output, src);
-else if (!existsSync(output) || readFileSync(output, 'utf8') !== src)
-  throw Error(output + ' is stale. Run npm run deployments');
+const files = { [output]: src };
+// The README names the contracts an integrator starts from.
+const sepolia = books[11155111];
+if (sepolia) {
+  const [before, rest] = readFileSync('README.md', 'utf8').split(/(?<=<!-- Written by scripts\/sync-deployments\.mjs -->\n)/);
+  const after = rest?.indexOf('<!-- End of the written part -->') ?? -1;
+  if (after < 0) throw Error('README.md lacks the marks around its deployment table');
+  const rows = {
+    ['`MistSpendVerifier` (`' + sepolia.profile.name + '`)']: 'verifier',
+    'Chamber proxy': 'chamber',
+    '`defaultReserve` (registration off)': 'defaultReserve',
+    '`reserve` (registration required)': 'reserve',
+  };
+  files['README.md'] = before + `| Contract | Address |
+| --- | --- |
+${Object.entries(rows).map(([label, name]) => '| ' + label + ' | `' + sepolia[name] + '` |').join('\n')}
+
+Read the trees from the book's \`deployBlock\` (${sepolia.deployBlock}).
+` + rest.slice(after);
+}
+for (const [file, text] of Object.entries(files)) {
+  if (!process.argv.includes('--check')) writeFileSync(file, text);
+  else if (!existsSync(file) || readFileSync(file, 'utf8') !== text)
+    throw Error(file + ' is stale. Run npm run deployments');
+}

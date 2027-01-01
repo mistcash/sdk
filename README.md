@@ -24,15 +24,18 @@ The [Node walkthrough](examples/node/README.md) registers a member, screens a de
 
 The `P100` stack is live on Sepolia with test assets. `DEPLOYMENTS[11155111]` holds its full book: the reserves, tokens, verifier modules, profile and deployment blocks.
 
+<!-- Written by scripts/sync-deployments.mjs -->
 | Contract | Address |
 | --- | --- |
 | `MistSpendVerifier` (`P100`) | `0x63a5273515f001Fe5DAd3a84a2177239d28b49C9` |
 | Chamber proxy | `0x6606caD32e41bfbd96418328FEb77100263679F0` |
 | `defaultReserve` (registration off) | `0x47F53a96F4B5b4374129d15098a66Bc315678B58` |
 | `reserve` (registration required) | `0xfB579f3458a0a2FCc76A126A29e7131a890dd967` |
-| `RelayRouter` | `0x67b0F0411DdF2c55Dda3Aade7cd198419726641c` |
 
 Read the trees from the book's `deployBlock` (12454781).
+<!-- End of the written part -->
+
+The `RelayRouter` of this Chamber is `0x67b0F0411DdF2c55Dda3Aade7cd198419726641c`.
 
 ## Load the prover
 

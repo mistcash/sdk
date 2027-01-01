@@ -11,7 +11,7 @@ These files come from a checkout of the contracts and circuits, called core here
 | `npm run sync:stark` | Regenerates the ABIs, profiles, vectors, WASM and the core part of `THIRD-PARTY-LICENSES.txt`. Append `-- --abi-only` for an ABI-only change |
 | `npm run stark:check -- --rebuild` | Compares them with core. Without `-- --rebuild` it skips the WASM and the licences |
 | `npm run stark:proofs` | Verifies the `P100` corpus and rejects its tampered proofs and forged statements |
-| `npm run deployments` | Regenerates the address books. `npm run deployments:check` compares them |
+| `npm run deployments` | Regenerates the address books and the deployment table in `README.md`. `npm run deployments:check` compares them |
 | `npm run stark:relay -- <run directory>` | Needs `forge build` in core's `contracts` first. Deploys a `RelayRouter` on a local devnet, compares `relayPayload` with the contract and relays a private transfer and withdrawals with real proofs |
 
 `wasm/stark.json` records the core commit of the WASM as `builtFrom`. In that core checkout, `e2e/devnet.sh --out` writes `devnet/devnet.json`. `npm pack` and `npm publish` fail when the two files name different core commits.
