@@ -1,6 +1,7 @@
 // Write THIRD-PARTY-LICENSES.txt: the licences of the third-party code inside the package.
 // sync-stark.mjs writes the part that comes from core. Run directly, this writes the npm part.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 
@@ -20,9 +21,11 @@ const texts = {
 
 /** The licences to use for an SPDX expression: one for each part that applies. */
 export function choose(name, expression) {
-  return (expression ?? '').split(/\s+AND\s+/).map((part) => {
-    const offered = part.replace(/[()]/g, '').split(/\s*\/\s*|\s+OR\s+/);
-    const used = Object.keys(texts).find((id) => offered.includes(id));
+  return (expression ?? '').split(/\s+AND\s+/).map((part, _, { length }) => {
+    const offered = part.replace(/^\(([^()]*)\)$/, '$1').split(/\s*\/\s*|\s+OR\s+/);
+    // AND binds tighter than OR, so a choice next to an AND needs its brackets.
+    const clear = length === 1 || offered.length === 1 || part.startsWith('(');
+    const used = clear && Object.keys(texts).find((id) => offered.includes(id));
     if (!used) throw Error(name + ' has the licence ' + JSON.stringify(expression) + ', which needs a review');
     return used;
   });
@@ -101,10 +104,15 @@ function crates(rust, toolchain) {
   });
 }
 
-/**
- * The Rust standard library, from the notices in its toolchain. They leave out the crates that only
- * print backtraces (addr2line, object and others). The WASM does not hold those.
- */
+// Parts of the standard library itself, which its own notice covers.
+const own = [
+  'alloc', 'compiler_builtins', 'core', 'panic_abort', 'panic_unwind', 'proc_macro', 'rustc_std_workspace_alloc',
+  'rustc_std_workspace_core', 'rustc_std_workspace_std', 'std', 'std_detect', 'sysroot', 'test', 'unwind',
+];
+// Rust's notices leave these out. They only print backtraces, and the WASM holds none of them.
+const backtrace = ['addr2line', 'adler2', 'memchr', 'miniz_oxide', 'object'];
+
+/** The Rust standard library, from the notices in its toolchain. */
 function standardLibrary(toolchain) {
   const rustc = (...args) => execFileSync('rustc', ['+' + toolchain, ...args], { encoding: 'utf8' }).trim();
   const sysroot = rustc('--print', 'sysroot');
@@ -119,15 +127,18 @@ function standardLibrary(toolchain) {
     );
   const html = readFileSync(join(doc, 'COPYRIGHT-library.html'), 'utf8');
   if (!/unicode_data\.rs[\s\S]{0,200}Unicode-3\.0/.test(html)) throw Error('The Rust notices changed their form');
-  const linked = readdirSync(join(sysroot, 'lib/rustlib', target, 'lib'));
+  const linked = readdirSync(join(sysroot, 'lib/rustlib', target, 'lib'))
+    .flatMap((file) => file.match(/^lib(\w+)-[0-9a-f]+\.rlib$/)?.[1] ?? [])
+    .filter((name) => !own.includes(name) && !backtrace.includes(name));
   const dependencies = html.split(/<h3>/).slice(1).flatMap((entry) => {
     const [, name, number] = entry.match(/^\S+ ([\w-]+?)-(\d[^<]*)<\/h3>/) ?? [];
-    if (!name || !linked.some((file) => file.startsWith('lib' + name.replaceAll('-', '_') + '-'))) return [];
+    if (!name || !linked.includes(name.replaceAll('-', '_'))) return [];
     const files = [...entry.matchAll(/<summary><code>([^<]+)<\/code><\/summary>\s*<pre>([\s\S]*?)<\/pre>/g)];
     const license = plain(entry.match(/<b>License:<\/b>([^\n]*)/)[1]).trim();
     return [component(name, number, license, Object.fromEntries(files.map(([, file, text]) => [file, plain(text)])))];
   });
-  if (!dependencies.length) throw Error('The Rust notices changed their form');
+  const missing = linked.filter((name) => !dependencies.some((d) => d.name.replaceAll('-', '_') === name));
+  if (!linked.length || missing.length) throw Error('The Rust notices lack ' + (missing.join(', ') || 'every crate'));
   // These two files hold several licences and say which code each one covers.
   const mixed = (name, path) => {
     const used = [{ id: 'several licences', text: readFileSync(join(builtins, path), 'utf8') }];
@@ -146,10 +157,12 @@ function standardLibrary(toolchain) {
 /** The libraries compiled into the devnet contracts. */
 function solidity(contracts) {
   const lock = JSON.parse(readFileSync(join(contracts, 'foundry.lock'), 'utf8'));
-  // forge-std only runs scripts and tests.
-  return Object.keys(lock).filter((path) => path.startsWith('deps/') && path !== 'deps/forge-std').sort().map((path) => {
+  // The lock file also names some libraries by an old lib/ path. forge-std only runs scripts and tests.
+  const names = new Set(Object.keys(lock).map((path) => basename(path)).filter((name) => name !== 'forge-std'));
+  return [...names].sort().map((name) => {
+    const path = join('deps', name);
     const { version, license } = JSON.parse(readFileSync(join(contracts, path, 'package.json'), 'utf8'));
-    return component(basename(path), version, license, licenseTexts(join(contracts, path)));
+    return component(name, version, license, licenseTexts(join(contracts, path)));
   });
 }
 
@@ -196,6 +209,7 @@ export function npmLicenses() {
     .filter((file) => file.endsWith('.js'))
     .flatMap((file) => [...readFileSync(join(dist, file), 'utf8').matchAll(/^\/\/ (node_modules\/\S+)$/gm)])
     .map(([, path]) => path.match(/^.*node_modules\/(?:@[^/]+\/)?[^/]+/)[0]);
+  if (!paths.length) throw Error('dist names no npm code. Check how esbuild marks it');
   const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages;
   const bundled = [...new Set(paths)].sort().map((path) => {
     const { name, version, license } = JSON.parse(readFileSync(join(root, path, 'package.json'), 'utf8'));
@@ -211,10 +225,14 @@ export function split(file) {
   return at ? { core: file.slice(0, at), npm: file.slice(at) } : { core: file, npm: '' };
 }
 
+/** The digest of the core part, which wasm/stark.json records. */
+export const digest = (core) => createHash('sha256').update(core).digest('hex');
+
 /** Fail unless the licence file was written for this WASM, devnet and dist. */
-export function checkLicenses(commit, withDist) {
+export function checkLicenses({ builtFrom: { commit }, licenses }, withDist) {
   const { core, npm } = split(readFileSync(join(root, licenseFile), 'utf8'));
-  if (!core.startsWith(header(commit))) throw Error(licenseFile + ' is not for core ' + commit + '. Run npm run sync:stark');
+  if (!core.startsWith(header(commit)) || digest(core) !== licenses)
+    throw Error(licenseFile + ' is not the one for core ' + commit + '. Run npm run sync:stark');
   if (withDist && npm !== npmLicenses()) throw Error(licenseFile + ' is stale for dist. Run npm run build && npm run licenses');
 }
 

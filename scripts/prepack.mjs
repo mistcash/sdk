@@ -33,4 +33,4 @@ if (packing) {
       throw Error('Missing or stale ' + name + '. Run npm run build');
   }
 }
-checkLicenses(manifest.builtFrom.commit, packing);
+checkLicenses(manifest, packing);

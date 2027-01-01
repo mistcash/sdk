@@ -17,7 +17,7 @@ it.each([
   expect(choose('crate', expression)).toEqual(used);
 });
 
-it.each(['GPL-3.0-only', 'MPL-2.0', 'MIT AND LGPL-2.1-or-later', 'MIT-0', '', undefined])(
+it.each(['GPL-3.0-only', 'MPL-2.0', 'MIT AND LGPL-2.1-or-later', 'Apache-2.0 AND BSD-3-Clause OR MIT', 'MIT-0', '', undefined])(
   'stops at the licence %s', (expression) => {
     expect(() => choose('crate', expression)).toThrow('crate has the licence');
   },

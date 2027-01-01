@@ -128,7 +128,8 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
     const listed = readFileSync(licenses, 'utf8');
     const { core } = JSON.parse(current);
     for (const [from, to, error] of [
-      [core, '0'.repeat(40), 'is not for core'],
+      [core, '0'.repeat(40), 'is not the one for core'],
+      ['StarkWare Industries Ltd.', 'nobody', 'is not the one for core'],
       ['@noble/hashes 1.8.0 (MIT)', '@noble/hashes 1.7.0 (MIT)', 'is stale for dist'],
       ['weth, LLC', 'nobody', 'is stale for dist'],
     ] as const) {
@@ -141,6 +142,8 @@ it('installs the published files and loads the packaged STwo prover in Node', ()
     const bundle = readFileSync(gpu, 'utf8');
     writeFileSync(gpu, '// node_modules/abitype/dist/esm/index.js\n' + bundle);
     expect(prepack).toThrow('is stale for dist');
+    writeFileSync(gpu, bundle.replace(/^\/\/ node_modules.*$/gm, ''));
+    expect(prepack).toThrow('dist names no npm code');
     writeFileSync(gpu, bundle);
     prepack();
   } finally {
