@@ -13,6 +13,8 @@ it('syncs only STwo deployment books, rejects invalid fields and catches drift',
   });
   const generated = () => readFileSync(join(cwd, 'src/stark/deployments.generated.ts'), 'utf8');
   const file = join(cwd, 'deployments/stark/11155111.json');
+  const readme = join(cwd, 'README.md');
+  const marks = ['<!-- Written by scripts/sync-deployments.mjs -->\n', '<!-- End of the written part -->\n'];
   const address = '0x' + 'ab'.repeat(20);
   const module = '0x' + 'cd'.repeat(20);
   const configId = '0x' + '3c'.repeat(32);
@@ -35,9 +37,24 @@ it('syncs only STwo deployment books, rejects invalid fields and catches drift',
     expect(generated()).not.toContain('unused');
     mkdirSync(join(cwd, 'deployments/stark'));
     writeFileSync(file, JSON.stringify(book));
+    for (const text of ['no marks', marks.join('') + marks.join('') + 'below']) {
+      writeFileSync(readme, text);
+      expect(() => sync()).toThrow(/one pair of marks/);
+      expect(readFileSync(readme, 'utf8')).toBe(text);
+    }
+    expect(generated()).not.toContain('11155111');
+    writeFileSync(readme, 'above\n' + marks.join('old table\n') + 'below\n');
     expect(() => sync('--check')).toThrow(/stale/);
     sync();
     sync('--check');
+    const table = readFileSync(readme, 'utf8');
+    expect(table).toMatch(/^above\n[^]*below\n$/);
+    expect(table).not.toContain('old table');
+    expect(table).toContain('| Chamber proxy | `' + getAddress(address) + '` |');
+    expect(table).toContain('`deployBlock` (10)');
+    writeFileSync(readme, table.replace('(10)', '(11)'));
+    expect(() => sync('--check')).toThrow(/README\.md is stale/);
+    sync();
     const text = generated();
     expect(text).toContain('11155111');
     expect(text).toContain(getAddress(address));
