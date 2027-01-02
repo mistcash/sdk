@@ -26,12 +26,13 @@ The `P100` stack is live on Sepolia with test assets. `DEPLOYMENTS[11155111]` ho
 
 | Contract | Address |
 | --- | --- |
-| `MistSpendVerifier` (`P100`) | `0xf1cE1BF9C054D03069eF48359C1C73208e8132cC` |
-| Chamber proxy | `0xc0Ee45EEA702E998CFD210c9c1589183182A5193` |
-| `defaultReserve` (registration off) | `0x20A975848e07464627F8aD0D8cAEacEb2e65b5EB` |
-| `reserve` (registration required) | `0xAD39cC2F585CDbF63FEF6FAF776D7F4f7f7dcCe2` |
+| `MistSpendVerifier` (`P100`) | `0x63a5273515f001Fe5DAd3a84a2177239d28b49C9` |
+| Chamber proxy | `0x6606caD32e41bfbd96418328FEb77100263679F0` |
+| `defaultReserve` (registration off) | `0x47F53a96F4B5b4374129d15098a66Bc315678B58` |
+| `reserve` (registration required) | `0xfB579f3458a0a2FCc76A126A29e7131a890dd967` |
+| `RelayRouter` | `0x67b0F0411DdF2c55Dda3Aade7cd198419726641c` |
 
-Read the trees from the book's `deployBlock` (12385447).
+Read the trees from the book's `deployBlock` (12454781).
 
 ## Load the prover
 

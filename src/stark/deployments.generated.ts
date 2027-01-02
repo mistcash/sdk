@@ -9,30 +9,30 @@ export type AddressBook = Record<'chamber' | 'chamberImplementation' | 'verifier
 };
 export const DEPLOYMENTS: Readonly<Partial<Record<number, AddressBook>>> = {
   "11155111": {
-    "chamber": "0xc0Ee45EEA702E998CFD210c9c1589183182A5193",
-    "chamberImplementation": "0x1B18510f87D021EdD9CE6D2611773aDF16d58483",
-    "verifier": "0xf1cE1BF9C054D03069eF48359C1C73208e8132cC",
-    "feeVault": "0x91Ba2b9Cd8757e6F0F0fDD41Ee03B2269700eE6E",
-    "registrar": "0x5A555dfA84AeD7204A384fF90BB543910e79714d",
-    "reserve": "0xAD39cC2F585CDbF63FEF6FAF776D7F4f7f7dcCe2",
-    "token": "0xd2CfA6784b2e928Cc3c9eeDF19A899dac9f6fA56",
-    "defaultReserve": "0x20A975848e07464627F8aD0D8cAEacEb2e65b5EB",
-    "usdc": "0x589088e03a8459Ba2F01866c1a73bFB340812D3E",
-    "usdt": "0xE5d49b6038dB143e134014110557FE0960A3D51D",
-    "weth": "0x4Fb3CB2EeC7038c18e6290f284ab3f1af6311675",
+    "chamber": "0x6606caD32e41bfbd96418328FEb77100263679F0",
+    "chamberImplementation": "0xEc6B6406D664094ece16D1B139F298eb9D06C9AB",
+    "verifier": "0x63a5273515f001Fe5DAd3a84a2177239d28b49C9",
+    "feeVault": "0x9CD8032A1896d62Af5Cd7369cEA8B7DeD67B675F",
+    "registrar": "0x9dc211f78D0Cf1f644969B7040E8769E29c59522",
+    "reserve": "0xfB579f3458a0a2FCc76A126A29e7131a890dd967",
+    "token": "0x8719928ab42E4edE71d0c286d8e8D1BFb0806853",
+    "defaultReserve": "0x47F53a96F4B5b4374129d15098a66Bc315678B58",
+    "usdc": "0x1Ee1D6ed05eB28937fF087465C1A9913ce518592",
+    "usdt": "0x197B1147BC70125CEf658fA1d84F7C29609e8dc6",
+    "weth": "0xef490D051f62FB6eF108578Cc9320e3307e3d39B",
     "verifierModules": {
-      "SpendAirModule": "0xeAD86EBec00395B1a3D99E803f347A7d6aFF46Ba",
-      "StwoFriModule": "0xA08EBC23F84A2CFe307029D7Cda03c085e8b722A",
-      "StwoPcsModule": "0x88F002748681f2F61CE9e6A8FD6E012D539bd1f1"
+      "SpendAirModule": "0x57F1dB0037C1A39C054CE1E86317eca692ABE3bC",
+      "StwoFriModule": "0x3c8C3A4cd922e15d07cb9fa8411e2aeEe106E3Cb",
+      "StwoPcsModule": "0xb793DB88cB08AeE85Ee92c2a0150140C23C15acD"
     },
     "libraries": {
-      "ReserveDeployer": "0xd8B3536C7c8d63De9d7BDF38EB82dCD337A4133A"
+      "ReserveDeployer": "0x3257Bb040905d71C11fd804de01327D3710A374E"
     },
     "profile": {
       "name": "P100",
       "configId": "0xfcfae97baf90c714f42555ac1ddef8765146be2f428a743929d6143674f87d5f"
     },
-    "deployBlock": 12385447,
-    "readyBlock": 12395474
+    "deployBlock": 12454781,
+    "readyBlock": 12454809
   }
 };
